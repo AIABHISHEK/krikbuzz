@@ -18,4 +18,20 @@ Requirements: Node 24+, Docker.
 cp .env.example .env
 npm install
 npm run db:up      # Postgres + Redis in Docker
+npm run dev        # API on http://localhost:4000 (watch mode)
 ```
+
+## Scripts
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | Start the server with hot reload |
+| `npm test` | Run all tests |
+| `npm run build` | Compile TypeScript to `server/dist` |
+| `npm run start -w server` | Run the compiled server |
+
+## API
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/api/health` | `{ "status": "ok" }` |

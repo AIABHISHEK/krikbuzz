@@ -5,7 +5,10 @@
   "scripts": {
     "db:up": "docker compose up -d",
     "db:down": "docker compose down",
-    "db:logs": "docker compose logs -f"
+    "db:logs": "docker compose logs -f",
+    "dev": "npm run dev -w server",
+    "build": "npm run build --workspaces",
+    "test": "npm test --workspaces"
   },
   "workspaces": [
     "server"
