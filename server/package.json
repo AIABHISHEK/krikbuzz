@@ -1,0 +1,8 @@
+{
+  "name": "@krikbuzz/server",
+  "version": "0.1.0",
+  "description": "Krikbuzz Live API, WebSocket hub and ball simulator",
+  "scripts": {},
+  "type": "module",
+  "private": true
+}

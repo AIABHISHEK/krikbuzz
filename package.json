@@ -1,0 +1,17 @@
+{
+  "name": "krikbuzz-live",
+  "version": "0.1.0",
+  "description": "Krikbuzz Live: real-time cricket match centre with AI",
+  "scripts": {
+    "db:up": "docker compose up -d",
+    "db:down": "docker compose down",
+    "db:logs": "docker compose logs -f"
+  },
+  "workspaces": [
+    "server"
+  ],
+  "private": true,
+  "engines": {
+    "node": ">=24"
+  }
+}
