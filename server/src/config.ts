@@ -14,4 +14,5 @@ function intFromEnv(name: string, fallback: number): number {
 export const config = {
   port: intFromEnv("PORT", 4000),
   nodeEnv: process.env.NODE_ENV ?? "development",
+  databaseUrl: process.env.DATABASE_URL ?? "postgres://krikbuzz:krikbuzz@localhost:5432/krikbuzz",
 } as const;
