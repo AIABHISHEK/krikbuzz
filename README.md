@@ -19,6 +19,7 @@ cp .env.example .env
 npm install
 npm run db:up      # Postgres + Redis in Docker
 npm run migrate    # Create database tables
+npm run seed       # Create the admin user from ADMIN_EMAIL / ADMIN_PASSWORD
 npm run dev        # API on http://localhost:4000 (watch mode)
 ```
 
@@ -27,10 +28,11 @@ npm run dev        # API on http://localhost:4000 (watch mode)
 | Command | What it does |
 |---|---|
 | `npm run dev` | Start the server with hot reload |
-| `npm test` | Run all tests |
+| `npm test` | Run all tests (needs Docker Postgres; uses a separate `<db>_test` database) |
 | `npm run build` | Compile TypeScript to `server/dist` |
 | `npm run start -w server` | Run the compiled server |
 | `npm run migrate` | Apply pending DB migrations |
+| `npm run seed` | Create or update the admin account |
 | `npm run migrate:down -w server` | Roll back the last migration |
 | `npm run migrate:create -w server <name>` | Generate a new SQL migration |
 
@@ -47,3 +49,8 @@ npm run dev        # API on http://localhost:4000 (watch mode)
 | Method | Path | Notes |
 |---|---|---|
 | GET | `/api/health` | `{ "status": "ok" }` |
+| POST | `/api/auth/signup` | `{email,password,name}` returns `{token,user}`. Always role `fan` |
+| POST | `/api/auth/login` | `{email,password}` returns `{token,user}` |
+| GET | `/api/auth/me` | Bearer token, returns `{user}` |
+
+Auth: `Authorization: Bearer <token>`. Roles `fan` and `admin` are checked on the server against the database on every request.

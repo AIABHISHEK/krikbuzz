@@ -1,4 +1,6 @@
 import express, { type ErrorRequestHandler, type Express } from "express";
+import { authRouter } from "./auth/routes.js";
+import { HttpError } from "./http/errors.js";
 
 export function createApp(): Express {
   const app = express();
@@ -10,13 +12,20 @@ export function createApp(): Express {
     res.json({ status: "ok" });
   });
 
+  app.use("/api/auth", authRouter);
+
   // Unknown routes get a JSON 404 instead of Express's HTML page.
   app.use((_req, res) => {
     res.status(404).json({ error: "Not found" });
   });
 
   const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
-    // Malformed JSON bodies come from express.json() with status 400.
+    if (err instanceof HttpError) {
+      const details = (err as HttpError & { details?: unknown }).details;
+      res.status(err.status).json(details ? { error: err.message, details } : { error: err.message });
+      return;
+    }
+    // Errors from Express itself (e.g. malformed JSON body) carry a 4xx status.
     const status = typeof err?.status === "number" ? err.status : 500;
     if (status >= 500) console.error(err);
     res.status(status).json({ error: status >= 500 ? "Internal server error" : err.message });
