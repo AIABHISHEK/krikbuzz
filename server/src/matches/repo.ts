@@ -48,3 +48,31 @@ export async function startNextGame(id: string, db: Db = pool): Promise<number> 
   );
   return rows[0]!.current_game;
 }
+
+export async function listMatches(db: Db = pool): Promise<MatchRow[]> {
+  const { rows } = await db.query<MatchRow>(`SELECT ${COLUMNS} FROM matches ORDER BY created_at DESC, id`);
+  return rows;
+}
+
+/** A match as clients receive it. */
+export interface MatchDto {
+  id: string;
+  title: string;
+  teamA: string;
+  teamB: string;
+  status: MatchStatus;
+  oversPerInnings: number;
+  currentGame: number;
+}
+
+export function toMatchDto(row: MatchRow): MatchDto {
+  return {
+    id: row.id,
+    title: row.title,
+    teamA: row.team_a,
+    teamB: row.team_b,
+    status: row.status,
+    oversPerInnings: row.overs_per_innings,
+    currentGame: row.current_game,
+  };
+}

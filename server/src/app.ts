@@ -1,5 +1,6 @@
 import express, { type ErrorRequestHandler, type Express } from "express";
 import { authRouter } from "./auth/routes.js";
+import { matchesRouter } from "./matches/routes.js";
 import { HttpError } from "./http/errors.js";
 
 export function createApp(): Express {
@@ -13,6 +14,7 @@ export function createApp(): Express {
   });
 
   app.use("/api/auth", authRouter);
+  app.use("/api/matches", matchesRouter);
 
   // Unknown routes get a JSON 404 instead of Express's HTML page.
   app.use((_req, res) => {

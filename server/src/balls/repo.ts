@@ -84,3 +84,22 @@ export async function ballsOfGame(matchId: string, gameNo: number, db: Db = pool
   );
   return rows;
 }
+
+/** Most balls one `GET /balls?since=` call returns; clients page on with the last seq. */
+export const MAX_BALLS_PER_PAGE = 1000;
+
+/** Deliveries after `since`, in seq order, at most `limit` of them. */
+export async function ballsSince(matchId: string, since: number, limit: number, db: Db = pool) {
+  const { rows } = await db.query<BallRow>(
+    `SELECT ${COLUMNS} FROM balls WHERE match_id = $1 AND seq > $2 ORDER BY seq LIMIT $3`,
+    [matchId, since, limit],
+  );
+  return rows;
+}
+
+/** A ball as clients receive it, over REST and (from build 8) the WebSocket alike. */
+export type BallMessage = { type: "ball" } & Omit<BallRow, "created_at"> & { created_at: string };
+
+export function toBallMessage(row: BallRow): BallMessage {
+  return { type: "ball", ...row, created_at: row.created_at.toISOString() };
+}

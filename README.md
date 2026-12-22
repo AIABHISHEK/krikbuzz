@@ -71,5 +71,10 @@ The server drives an always-live match with id `demo`: fictional teams (Coastal 
 | POST | `/api/auth/signup` | `{email,password,name}` returns `{token,user}`. Always role `fan` |
 | POST | `/api/auth/login` | `{email,password}` returns `{token,user}` |
 | GET | `/api/auth/me` | Bearer token, returns `{user}` |
+| GET | `/api/matches` | `{matches:[{id,title,teamA,teamB,status,oversPerInnings,currentGame}]}` |
+| GET | `/api/matches/:id/balls?since=<seq>` | `{balls,hasMore}`: balls with seq > since (default 0), oldest first, at most 1000 |
+| GET | `/api/matches/:id/scorecard` | `{match,gameNo,scorecard}` for the current game |
 
 Auth: `Authorization: Bearer <token>`. Roles `fan` and `admin` are checked on the server against the database on every request.
+
+Match reads are public (no token). Each ball has `"type":"ball"` and an increasing integer `seq` that never restarts, even when the demo starts a new game. To catch up after a disconnect, call `balls?since=<last seq seen>`; if `hasMore` is true, call again from the last seq returned.
