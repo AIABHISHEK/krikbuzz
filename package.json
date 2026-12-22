@@ -10,7 +10,8 @@
     "build": "npm run build --workspaces",
     "test": "npm test --workspaces",
     "migrate": "npm run migrate:up -w server",
-    "seed": "npm run seed -w server"
+    "seed": "npm run seed -w server",
+    "test:unit": "npm run test:unit -w server"
   },
   "workspaces": [
     "server"

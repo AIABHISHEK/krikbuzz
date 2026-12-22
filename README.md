@@ -29,6 +29,7 @@ npm run dev        # API on http://localhost:4000 (watch mode)
 |---|---|
 | `npm run dev` | Start the server with hot reload |
 | `npm test` | Run all tests (needs Docker Postgres; uses a separate `<db>_test` database) |
+| `npm run test:unit` | Run pure unit tests only (no Docker needed) |
 | `npm run build` | Compile TypeScript to `server/dist` |
 | `npm run start -w server` | Run the compiled server |
 | `npm run migrate` | Apply pending DB migrations |
@@ -43,6 +44,14 @@ npm run dev        # API on http://localhost:4000 (watch mode)
 - `balls` key is `(match_id, seq)`: the replay key for reconnecting clients.
 - `predictions` are unique per `(user, match, game, innings, over)`: one prediction per fan per over.
 - The demo match loops forever; each loop is a new `game_no`, while `seq` keeps increasing.
+
+## Scoring rules
+
+- Overs count legal balls only: wides and no-balls are re-bowled; byes and leg byes count.
+- Run rate = runs / (legal balls / 6), 2 decimals.
+- Bowlers are charged runs off the bat, wides and no-balls, but not byes or leg byes. Run outs are not bowler wickets.
+- A no-ball counts as a ball faced by the batter; a wide does not.
+- Prediction buckets for an over: `0-5`, `6-10`, `11+` (all runs, extras included). 10 points for the right bucket, 3 for an adjacent one, 0 otherwise.
 
 ## API
 

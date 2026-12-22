@@ -14,15 +14,30 @@ function testDatabaseUrl(): string {
 // Also exposed to test/global-setup.ts, which runs in this process (test.env only reaches workers).
 process.env.TEST_DATABASE_URL = testDatabaseUrl();
 
+const env = {
+  NODE_ENV: "test",
+  DATABASE_URL: process.env.TEST_DATABASE_URL,
+  // Fast hashing in tests only.
+  BCRYPT_ROUNDS: "4",
+};
+
 export default defineConfig({
   test: {
-    include: ["test/**/*.test.ts"],
-    globalSetup: ["test/global-setup.ts"],
-    env: {
-      NODE_ENV: "test",
-      DATABASE_URL: process.env.TEST_DATABASE_URL,
-      // Fast hashing in tests only.
-      BCRYPT_ROUNDS: "4",
-    },
+    projects: [
+      {
+        // Pure functions: no database or Docker needed.
+        test: { name: "unit", include: ["test/scoring/**/*.test.ts"], env },
+      },
+      {
+        // HTTP and database tests against the _test database.
+        test: {
+          name: "db",
+          include: ["test/**/*.test.ts"],
+          exclude: ["test/scoring/**"],
+          globalSetup: ["test/global-setup.ts"],
+          env,
+        },
+      },
+    ],
   },
 });
