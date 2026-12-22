@@ -20,7 +20,7 @@ npm install
 npm run db:up      # Postgres + Redis in Docker
 npm run migrate    # Create database tables
 npm run seed       # Create the admin user from ADMIN_EMAIL / ADMIN_PASSWORD
-npm run dev        # API on http://localhost:4000 (watch mode)
+npm run dev        # API on http://localhost:4000 (watch mode) + demo simulator
 ```
 
 ## Scripts
@@ -44,6 +44,16 @@ npm run dev        # API on http://localhost:4000 (watch mode)
 - `balls` key is `(match_id, seq)`: the replay key for reconnecting clients.
 - `predictions` are unique per `(user, match, game, innings, over)`: one prediction per fan per over.
 - The demo match loops forever; each loop is a new `game_no`, while `seq` keeps increasing.
+
+## Demo match simulator
+
+The server drives an always-live match with id `demo`: fictional teams (Coastal Cyclones vs Highland Hawks) and fictional players, 5 overs a side.
+
+- One ball every 2 s (`SIM_INTERVAL_MS`). After a result, the next game starts 2 s later (`SIM_GAP_MS`), forever.
+- Each ball is committed to Postgres with the next `seq` before it is broadcast; `seq` never restarts across games (`game_no` does).
+- A restart resumes the same game from the stored balls.
+- Only one server instance drives the match (Postgres advisory lock); others take over if it stops.
+- Set `SIMULATOR_ENABLED=false` to turn it off.
 
 ## Scoring rules
 

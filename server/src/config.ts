@@ -32,4 +32,12 @@ export const config = {
   jwtSecret: jwtSecret(),
   jwtExpiresIn: process.env.JWT_EXPIRES_IN ?? "7d",
   bcryptRounds: intFromEnv("BCRYPT_ROUNDS", 10),
+  simulator: {
+    enabled: process.env.SIMULATOR_ENABLED !== "false",
+    // The brief requires at least one ball every 3 seconds.
+    intervalMs: intFromEnv("SIM_INTERVAL_MS", 2000),
+    demoOvers: intFromEnv("DEMO_OVERS", 5),
+    // Kept under 3 s too, so the "a ball at least every 3 s" rule holds across games.
+    gapBetweenGamesMs: intFromEnv("SIM_GAP_MS", 2000),
+  },
 } as const;
