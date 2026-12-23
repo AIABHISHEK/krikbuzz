@@ -32,6 +32,10 @@ export const config = {
   jwtSecret: jwtSecret(),
   jwtExpiresIn: process.env.JWT_EXPIRES_IN ?? "7d",
   bcryptRounds: intFromEnv("BCRYPT_ROUNDS", 10),
+  ws: {
+    // Ping interval; a client that misses one ping is dropped.
+    heartbeatMs: intFromEnv("WS_HEARTBEAT_MS", 30000),
+  },
   simulator: {
     enabled: process.env.SIMULATOR_ENABLED !== "false",
     // The brief requires at least one ball every 3 seconds.

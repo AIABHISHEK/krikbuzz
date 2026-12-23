@@ -1,15 +1,12 @@
 import { Router } from "express";
 import { z } from "zod";
-import { ballsOfGame, ballsSince, MAX_BALLS_PER_PAGE, toBallMessage } from "../balls/repo.js";
+import { ballsOfGame, ballsSince, MAX_BALLS_PER_PAGE, MAX_SEQ, toBallMessage } from "../balls/repo.js";
 import { HttpError, parseQuery } from "../http/errors.js";
 import { buildScorecard } from "../scoring/index.js";
 import { findMatch, listMatches, toMatchDto } from "./repo.js";
 
 // Reads are public: fans can follow the score before signing in.
 export const matchesRouter = Router();
-
-// seq is a Postgres integer, so anything above its max can never match a ball.
-const MAX_SEQ = 2_147_483_647;
 
 const ballsQuery = z.object({
   since: z.coerce.number().int().min(0).max(MAX_SEQ).default(0),

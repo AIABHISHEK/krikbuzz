@@ -78,3 +78,14 @@ The server drives an always-live match with id `demo`: fictional teams (Coastal 
 Auth: `Authorization: Bearer <token>`. Roles `fan` and `admin` are checked on the server against the database on every request.
 
 Match reads are public (no token). Each ball has `"type":"ball"` and an increasing integer `seq` that never restarts, even when the demo starts a new game. To catch up after a disconnect, call `balls?since=<last seq seen>`; if `hasMore` is true, call again from the last seq returned.
+
+## WebSocket
+
+`ws://localhost:4000/ws?matchId=<id>&since=<seq>` (public, no token).
+
+- Every message is one ball: the same JSON as `balls?since`, with `"type":"ball"` and an integer `seq`.
+- With `since`, you first get every stored ball after it, then live balls. Without `since`, live balls only.
+- Each seq is sent once, in order. If the server notices a missed ball, it fills the gap from the database before sending the next one.
+- Reconnect with `since=<last seq you received>` to get exactly what you missed.
+- An unknown match is refused with HTTP 404, a bad query with 400.
+- The server pings every 30 s (`WS_HEARTBEAT_MS`) and drops clients that do not answer. A client too slow to read (over 1 MB queued) is dropped and can reconnect with its last seq.

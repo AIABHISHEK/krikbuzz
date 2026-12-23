@@ -85,6 +85,9 @@ export async function ballsOfGame(matchId: string, gameNo: number, db: Db = pool
   return rows;
 }
 
+/** seq is a Postgres integer, so a `since` above this can never match a ball. */
+export const MAX_SEQ = 2_147_483_647;
+
 /** Most balls one `GET /balls?since=` call returns; clients page on with the last seq. */
 export const MAX_BALLS_PER_PAGE = 1000;
 
@@ -95,6 +98,14 @@ export async function ballsSince(matchId: string, since: number, limit: number, 
     [matchId, since, limit],
   );
   return rows;
+}
+
+/** Highest seq stored for the match, 0 if none. */
+export async function latestSeq(matchId: string, db: Db = pool): Promise<number> {
+  const { rows } = await db.query<{ seq: number | null }>("SELECT MAX(seq) AS seq FROM balls WHERE match_id = $1", [
+    matchId,
+  ]);
+  return rows[0]?.seq ?? 0;
 }
 
 /** A ball as clients receive it, over REST and (from build 8) the WebSocket alike. */
