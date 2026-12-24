@@ -91,11 +91,13 @@ export const MAX_SEQ = 2_147_483_647;
 /** Most balls one `GET /balls?since=` call returns; clients page on with the last seq. */
 export const MAX_BALLS_PER_PAGE = 1000;
 
-/** Deliveries after `since`, in seq order, at most `limit` of them. */
-export async function ballsSince(matchId: string, since: number, limit: number, db: Db = pool) {
+/** Deliveries after `since`, in seq order, at most `limit` of them; only game `gameNo` if given. */
+export async function ballsSince(matchId: string, since: number, limit: number, gameNo?: number, db: Db = pool) {
   const { rows } = await db.query<BallRow>(
-    `SELECT ${COLUMNS} FROM balls WHERE match_id = $1 AND seq > $2 ORDER BY seq LIMIT $3`,
-    [matchId, since, limit],
+    `SELECT ${COLUMNS} FROM balls
+     WHERE match_id = $1 AND seq > $2 AND ($4::int IS NULL OR game_no = $4)
+     ORDER BY seq LIMIT $3`,
+    [matchId, since, limit, gameNo ?? null],
   );
   return rows;
 }

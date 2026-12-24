@@ -16,6 +16,9 @@
     "noEmit": true,
     "jsx": "react-jsx",
 
+    /* The pure scoring engine is shared with the server */
+    "paths": { "@scoring": ["../server/src/scoring/index.ts"] },
+
     /* Linting */
     "noUnusedLocals": true,
     "noUnusedParameters": true,

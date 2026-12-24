@@ -1,4 +1,5 @@
 /// <reference types="vitest/config" />
+import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
@@ -8,6 +9,10 @@ const API_URL = process.env.API_URL ?? "http://localhost:4000";
 
 export default defineConfig({
   plugins: [react()],
+  resolve: {
+    // The server's scoring engine is pure TypeScript; the web app rebuilds scores with it.
+    alias: { "@scoring": fileURLToPath(new URL("../server/src/scoring/index.ts", import.meta.url)) },
+  },
   server: {
     proxy: {
       "/api": API_URL,

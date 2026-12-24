@@ -10,6 +10,8 @@ export const matchesRouter = Router();
 
 const ballsQuery = z.object({
   since: z.coerce.number().int().min(0).max(MAX_SEQ).default(0),
+  // Optional: only one game of the looping demo (the match screen loads the current one).
+  game: z.coerce.number().int().min(1).max(MAX_SEQ).optional(),
 });
 
 async function loadMatch(id: string) {
@@ -24,10 +26,10 @@ matchesRouter.get("/", async (_req, res) => {
 });
 
 matchesRouter.get("/:id/balls", async (req, res) => {
-  const { since } = parseQuery(ballsQuery, req.query);
+  const { since, game } = parseQuery(ballsQuery, req.query);
   const match = await loadMatch(req.params.id);
   // Fetch one extra row to know whether another page follows.
-  const rows = await ballsSince(match.id, since, MAX_BALLS_PER_PAGE + 1);
+  const rows = await ballsSince(match.id, since, MAX_BALLS_PER_PAGE + 1, game);
   const hasMore = rows.length > MAX_BALLS_PER_PAGE;
   res.json({ balls: rows.slice(0, MAX_BALLS_PER_PAGE).map(toBallMessage), hasMore });
 });

@@ -4,7 +4,11 @@ import { createApp } from "../src/app.js";
 import { insertNextBall, MAX_BALLS_PER_PAGE } from "../src/balls/repo.js";
 import { closeDb, pool } from "../src/db.js";
 import { ensureMatch, startNextGame } from "../src/matches/repo.js";
+import { buildScorecard } from "../src/scoring/scorecard.js";
 import type { Ball } from "../src/scoring/types.js";
+import { applyBall, initialState, nextDelivery } from "../src/simulator/engine.js";
+import { seededRng } from "../src/simulator/rng.js";
+import { DEMO_TEAMS } from "../src/simulator/teams.js";
 import { innings } from "./scoring/factory.js";
 
 const app = createApp();
@@ -114,6 +118,30 @@ describe("GET /api/matches/:id/balls", () => {
     expect(page2.body.hasMore).toBe(false);
   });
 
+  it("filters to one game with game=<n>, and combines with since", async () => {
+    const id = await newMatch();
+    await insertAll(id, sampleInnings(), 1); // seq 1-4
+    await insertAll(id, sampleInnings(), 2); // seq 5-8
+
+    const game2 = await request(app).get(`/api/matches/${id}/balls?game=2`);
+    expect(game2.status).toBe(200);
+    expect(game2.body.balls.map((b: Ball) => b.seq)).toEqual([5, 6, 7, 8]);
+    expect(game2.body.balls.every((b: { game_no: number }) => b.game_no === 2)).toBe(true);
+
+    const game2After6 = await request(app).get(`/api/matches/${id}/balls?game=2&since=6`);
+    expect(game2After6.body.balls.map((b: Ball) => b.seq)).toEqual([7, 8]);
+
+    const noSuchGame = await request(app).get(`/api/matches/${id}/balls?game=9`);
+    expect(noSuchGame.body).toEqual({ balls: [], hasMore: false });
+  });
+
+  it.each(["0", "-2", "x"])("rejects game=%s with 400", async (game) => {
+    const id = await newMatch();
+    const res = await request(app).get(`/api/matches/${id}/balls?game=${game}`);
+    expect(res.status).toBe(400);
+    expect(res.body.details[0].field).toBe("game");
+  });
+
   it.each(["-1", "abc", "1.5", "99999999999"])("rejects since=%s with 400", async (since) => {
     const id = await newMatch();
     const res = await request(app).get(`/api/matches/${id}/balls?since=${since}`);
@@ -151,6 +179,27 @@ describe("GET /api/matches/:id/scorecard", () => {
     const res = await request(app).get(`/api/matches/${id}/scorecard`);
     expect(res.body.gameNo).toBe(2);
     expect(res.body.scorecard.innings).toEqual([]);
+  });
+
+  it("matches what the web app rebuilds from balls?game=<current>", async () => {
+    // The web app runs the same buildScorecard over the balls it loads.
+    const id = await newMatch();
+    await insertAll(id, sampleInnings(), 1);
+    await startNextGame(id);
+    let state = initialState(DEMO_TEAMS, 5, 2);
+    const rng = seededRng(7);
+    while (!state.gameOver) {
+      const ball = nextDelivery(state, rng);
+      await insertNextBall(id, 2, ball);
+      state = applyBall(state, ball);
+    }
+
+    const server = await request(app).get(`/api/matches/${id}/scorecard`);
+    const balls = await request(app).get(`/api/matches/${id}/balls?game=2`);
+    expect(balls.body.hasMore).toBe(false);
+    const rebuilt = buildScorecard(balls.body.balls, { oversPerInnings: 5 });
+    expect(server.body.scorecard).toEqual(JSON.parse(JSON.stringify(rebuilt)));
+    expect(server.body.scorecard.result).not.toBeNull();
   });
 
   it("returns 404 for an unknown match", async () => {

@@ -1,4 +1,5 @@
 // Shapes returned by the Krikbuzz API (see the root README's API table).
+import type { Ball, Scorecard } from "@scoring";
 
 export type Role = "fan" | "admin";
 
@@ -26,21 +27,21 @@ export interface Match {
   currentGame: number;
 }
 
-/** The parts of a scorecard innings the web app reads so far. */
-export interface InningsSummary {
-  innings: 1 | 2;
-  battingTeam: string;
-  runs: number;
-  wickets: number;
-  overs: string;
+/** A ball as the API sends it over REST and the WebSocket. */
+export interface BallMessage extends Ball {
+  type: "ball";
+  match_id: string;
+  game_no: number;
+  created_at: string;
+}
+
+export interface BallsResponse {
+  balls: BallMessage[];
+  hasMore: boolean;
 }
 
 export interface ScorecardResponse {
   match: Match;
   gameNo: number;
-  scorecard: {
-    oversPerInnings: number;
-    innings: InningsSummary[];
-    result: { winner: string | null; summary: string } | null;
-  };
+  scorecard: Scorecard;
 }

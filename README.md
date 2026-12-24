@@ -80,7 +80,7 @@ The server drives an always-live match with id `demo`: fictional teams (Coastal 
 | POST | `/api/auth/login` | `{email,password}` returns `{token,user}` |
 | GET | `/api/auth/me` | Bearer token, returns `{user}` |
 | GET | `/api/matches` | `{matches:[{id,title,teamA,teamB,status,oversPerInnings,currentGame}]}` |
-| GET | `/api/matches/:id/balls?since=<seq>` | `{balls,hasMore}`: balls with seq > since (default 0), oldest first, at most 1000 |
+| GET | `/api/matches/:id/balls?since=<seq>&game=<n>` | `{balls,hasMore}`: balls with seq > since (default 0), oldest first, at most 1000. Optional `game` keeps one game of the looping demo |
 | GET | `/api/matches/:id/scorecard` | `{match,gameNo,scorecard}` for the current game |
 
 Auth: `Authorization: Bearer <token>`. Roles `fan` and `admin` are checked on the server against the database on every request.
@@ -103,4 +103,7 @@ Match reads are public (no token). Each ball has `"type":"ball"` and an increasi
 - React 19, React Router, Vite. Routes: `/` matches, `/match/:id`, `/login`, `/signup`.
 - In development Vite proxies `/api` and `/ws` to `http://localhost:4000` (override with `API_URL`), so the browser talks to one origin.
 - The login token is kept in `localStorage` and sent as `Authorization: Bearer <token>`.
-- Tests: Vitest + Testing Library in jsdom, with `fetch` mocked (`npm test -w web`).
+- Match screen (`/match/:id`): scoreboard, the current over, a ball-by-ball feed (newest first) and a scorecard tab. Screen readers hear one summary per over, not every ball.
+- Live data: the page opens the WebSocket first (live only), then loads the current game with `balls?game=<n>` and merges both by `seq`, so no ball is lost or counted twice. The score is rebuilt in the browser from the balls with the server's own scoring code (`server/src/scoring`, imported as `@scoring`; it must not import anything outside its folder, and a test checks that).
+- Reconnect: on a drop the page keeps the last score, shows "Reconnecting", and reconnects with `since=<last seq>`. Waits grow from 1 s to 10 s with random jitter; it reconnects at once when the browser comes back online, and after 15 s without a ball during a live game.
+- Tests: Vitest + Testing Library in jsdom, with `fetch` and `WebSocket` mocked (`npm test -w web`).

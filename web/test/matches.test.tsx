@@ -1,7 +1,8 @@
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { demoMatch, mockApi, renderApp } from "./helpers";
+import { FakeWebSocket } from "./live-helpers";
 
 describe("match list", () => {
   it("lists matches with their status and links to each match", async () => {
@@ -38,25 +39,7 @@ describe("match list", () => {
 });
 
 describe("match page", () => {
-  it("shows the current score snapshot", async () => {
-    mockApi({
-      "GET /api/matches/demo/scorecard": () => ({
-        body: {
-          match: demoMatch,
-          gameNo: 3,
-          scorecard: {
-            oversPerInnings: 5,
-            innings: [{ innings: 1, battingTeam: "Coastal Cyclones", runs: 52, wickets: 4, overs: "5.0" }],
-            result: null,
-          },
-        },
-      }),
-    });
-    renderApp("/match/demo");
-
-    expect(await screen.findByRole("heading", { name: "Coastal Cyclones vs Highland Hawks" })).toBeInTheDocument();
-    expect(screen.getByText("52/4")).toBeInTheDocument();
-  });
+  beforeEach(() => vi.stubGlobal("WebSocket", FakeWebSocket));
 
   it("says when a match does not exist", async () => {
     mockApi({ "GET /api/matches/nope/scorecard": () => ({ status: 404, body: { error: "Match not found" } }) });
