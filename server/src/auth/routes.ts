@@ -6,18 +6,33 @@ import { requireAuth } from "./middleware.js";
 import { burnPasswordCheck, hashPassword, verifyPassword } from "./password.js";
 import { signToken } from "./tokens.js";
 
-const email = z.string().trim().toLowerCase().pipe(z.email());
+// Messages are shown to fans next to the form field, so they say what to do.
+const email = z
+  .string({ error: "Enter your email address" })
+  .trim()
+  .toLowerCase()
+  .pipe(z.email({ error: "Enter a valid email address" }));
 
 const signupSchema = z.object({
   email,
   // bcrypt only uses the first 72 bytes of a password.
-  password: z.string().min(8).max(72),
-  name: z.string().trim().min(1).max(50),
+  password: z
+    .string({ error: "Enter a password" })
+    .min(8, { error: "Use at least 8 characters" })
+    .max(72, { error: "Use at most 72 characters" }),
+  name: z
+    .string({ error: "Enter a display name" })
+    .trim()
+    .min(1, { error: "Enter a display name" })
+    .max(50, { error: "Use at most 50 characters" }),
 });
 
 const loginSchema = z.object({
   email,
-  password: z.string().min(1).max(72),
+  password: z
+    .string({ error: "Enter your password" })
+    .min(1, { error: "Enter your password" })
+    .max(72, { error: "Use at most 72 characters" }),
 });
 
 export const authRouter = Router();

@@ -7,7 +7,7 @@ A real-time cricket match centre: live scoreboard, ball-by-ball feed, over predi
 
 ```
 server/   API, WebSocket hub, ball simulator (Node + TypeScript)
-web/      Mobile-first web client (React + Vite), added in build 9
+web/      Mobile-first web client (React + Vite + TypeScript)
 ```
 
 ## Local development
@@ -23,14 +23,22 @@ npm run seed       # Create the admin user from ADMIN_EMAIL / ADMIN_PASSWORD
 npm run dev        # API on http://localhost:4000 (watch mode) + demo simulator
 ```
 
+In a second terminal:
+
+```bash
+npm run dev:web    # Web app on http://localhost:5173 (proxies /api and /ws to the API)
+```
+
 ## Scripts
 
 | Command | What it does |
 |---|---|
 | `npm run dev` | Start the server with hot reload |
-| `npm test` | Run all tests (needs Docker Postgres; uses a separate `<db>_test` database) |
+| `npm run dev:web` | Start the web app with hot reload |
+| `npm test` | Run all server and web tests (server tests need Docker Postgres; they use a separate `<db>_test` database) |
 | `npm run test:unit` | Run pure unit tests only (no Docker needed) |
-| `npm run build` | Compile TypeScript to `server/dist` |
+| `npm run build` | Build the server to `server/dist` and the web app to `web/dist` |
+| `npm run lint` | Lint the web app (Oxlint) |
 | `npm run start -w server` | Run the compiled server |
 | `npm run migrate` | Apply pending DB migrations |
 | `npm run seed` | Create or update the admin account |
@@ -89,3 +97,10 @@ Match reads are public (no token). Each ball has `"type":"ball"` and an increasi
 - Reconnect with `since=<last seq you received>` to get exactly what you missed.
 - An unknown match is refused with HTTP 404, a bad query with 400.
 - The server pings every 30 s (`WS_HEARTBEAT_MS`) and drops clients that do not answer. A client too slow to read (over 1 MB queued) is dropped and can reconnect with its last seq.
+
+## Web app
+
+- React 19, React Router, Vite. Routes: `/` matches, `/match/:id`, `/login`, `/signup`.
+- In development Vite proxies `/api` and `/ws` to `http://localhost:4000` (override with `API_URL`), so the browser talks to one origin.
+- The login token is kept in `localStorage` and sent as `Authorization: Bearer <token>`.
+- Tests: Vitest + Testing Library in jsdom, with `fetch` mocked (`npm test -w web`).

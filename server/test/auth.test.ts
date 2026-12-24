@@ -48,6 +48,14 @@ describe("POST /api/auth/signup", () => {
     expect(res.status).toBe(400);
     const fields = res.body.details.map((d: { field: string }) => d.field);
     expect(fields).toEqual(expect.arrayContaining(["email", "password", "name"]));
+    // Shown to fans next to the field, so they must say what to do.
+    expect(res.body.details).toEqual(
+      expect.arrayContaining([
+        { field: "email", message: "Enter a valid email address" },
+        { field: "password", message: "Use at least 8 characters" },
+        { field: "name", message: "Enter a display name" },
+      ]),
+    );
   });
 });
 

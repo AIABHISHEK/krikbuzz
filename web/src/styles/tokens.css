@@ -1,0 +1,40 @@
+/* Krikbuzz Live tokens, copied from the design system's tokens.json. Change them there first. */
+:root {
+  /* Colour */
+  --paper: #ffffff;
+  --field: #f2f5f1;
+  --line: #dce3dd;
+  --line-strong: #7c8a80;
+  --ink: #17231c;
+  --ink-muted: #556259;
+  --pitch: #1a6641;
+  --pitch-strong: #12502f;
+  --pitch-tint: #e2efe6;
+  --on-pitch: #ffffff;
+  --ball: #b3261e;
+  --ball-tint: #fbe8e6;
+  --on-ball: #ffffff;
+  --four: #1d5fa6;
+  --on-four: #ffffff;
+  --six: #f0b429;
+  --on-six: #17231c;
+  --extra-tint: #fbefd3;
+  --extra-ink: #74470a;
+  --focus: #17231c;
+  /* Spacing */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  /* Radius */
+  --radius-sm: 6px;
+  --radius-md: 12px;
+  --radius-full: 999px;
+  /* Shadow */
+  --shadow-sticky: 0 2px 8px rgba(23, 35, 28, 0.08);
+  /* Type */
+  --font-sans: "Archivo", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-numeric: "Archivo Narrow", "Archivo", system-ui, sans-serif;
+}

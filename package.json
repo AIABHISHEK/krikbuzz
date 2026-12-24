@@ -11,10 +11,13 @@
     "test": "npm test --workspaces",
     "migrate": "npm run migrate:up -w server",
     "seed": "npm run seed -w server",
-    "test:unit": "npm run test:unit -w server"
+    "test:unit": "npm run test:unit -w server",
+    "dev:web": "npm run dev -w web",
+    "lint": "npm run lint -w web"
   },
   "workspaces": [
-    "server"
+    "server",
+    "web"
   ],
   "private": true,
   "engines": {
