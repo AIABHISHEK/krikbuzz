@@ -3,7 +3,8 @@ import type { BallRow } from "../src/balls/repo.js";
 import { closeDb, pool } from "../src/db.js";
 import { ensureMatch, findMatch } from "../src/matches/repo.js";
 import { createPrediction } from "../src/predictions/repo.js";
-import { BUCKETS, pointsFor, totalRuns } from "../src/scoring/index.js";
+import { buildScorecard, BUCKETS, pointsFor, totalRuns } from "../src/scoring/index.js";
+import type { ScoreAfter } from "../src/commentary/facts.js";
 import { insertUser } from "../src/users/repo.js";
 import { seededRng } from "../src/simulator/rng.js";
 import { MatchSimulator } from "../src/simulator/simulator.js";
@@ -61,6 +62,34 @@ describe("MatchSimulator (database)", () => {
     expect(games.size).toBeGreaterThan(1);
     const match = await findMatch(matchId);
     expect(match!.current_game).toBe(Math.max(...games));
+  });
+
+  it("sends with each ball the score right after it, matching the scorecard", async () => {
+    const matchId = `sim-${crypto.randomUUID()}`;
+    const sim = makeSim(matchId, 5);
+    const got: [BallRow, ScoreAfter][] = [];
+    const gameOver = new Promise<void>((resolve) => sim.once("gameEnd", () => resolve()));
+    sim.on("ball", (row, score) => got.push([row, score]));
+    await sim.start();
+    await gameOver;
+    await sim.stop();
+
+    const game1 = got.filter(([row]) => row.game_no === 1);
+    expect(game1.some(([row]) => row.innings === 2)).toBe(true);
+    for (const [i, [row, score]] of game1.entries()) {
+      const card = buildScorecard(
+        game1.slice(0, i + 1).map(([b]) => b),
+        { oversPerInnings: 1 },
+      );
+      const inn = card.innings[row.innings - 1]!;
+      expect(score).toEqual({
+        runs: inn.runs,
+        wickets: inn.wickets,
+        legalBalls: inn.legalBalls,
+        target: row.innings === 2 ? card.innings[0]!.runs + 1 : null,
+        oversPerInnings: 1,
+      });
+    }
   });
 
   it("resumes the same game with the next seq after a restart", async () => {

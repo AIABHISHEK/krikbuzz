@@ -7,6 +7,7 @@ import { HttpError, parseQuery } from "../http/errors.js";
 import { findMatch } from "../matches/repo.js";
 import type { BallBus } from "./bus.js";
 import type { ChatBus } from "./chatBus.js";
+import type { CommentaryBus } from "./commentaryBus.js";
 
 export const WS_PATH = "/ws";
 
@@ -17,6 +18,8 @@ export interface HubOptions {
   maxBufferedBytes?: number;
   /** Chat messages, sent only to clients that connect with `chat=1`. */
   chatBus?: ChatBus;
+  /** Commentary lines, sent only to clients that connect with `commentary=1`. */
+  commentaryBus?: CommentaryBus;
 }
 
 const DEFAULT_MAX_BUFFERED_BYTES = 1024 * 1024;
@@ -26,6 +29,7 @@ const connectQuery = z.object({
   since: z.coerce.number().int().min(0).max(MAX_SEQ).optional(),
   // Opt in to chat. Without it a client gets balls only, exactly as before.
   chat: z.enum(["0", "1"]).optional(),
+  commentary: z.enum(["0", "1"]).optional(),
 });
 
 interface Client {
@@ -38,12 +42,14 @@ interface Client {
   buffer: BallMessage[];
   alive: boolean;
   wantsChat: boolean;
+  wantsCommentary: boolean;
 }
 
 interface Room {
   clients: Set<Client>;
   unsubscribe: () => void;
   unsubscribeChat: () => void;
+  unsubscribeCommentary: () => void;
 }
 
 export interface Hub {
@@ -88,12 +94,21 @@ export function attachHub(server: Server, bus: BallBus, options: HubOptions): Hu
     const since = query.since ?? (await latestSeq(match.id));
     if (socket.destroyed) return;
 
-    const wantsChat = query.chat === "1";
-    wss.handleUpgrade(req, socket, head, (ws) => onConnection(ws, match.id, since, wantsChat));
+    const wants = { chat: query.chat === "1", commentary: query.commentary === "1" };
+    wss.handleUpgrade(req, socket, head, (ws) => onConnection(ws, match.id, since, wants));
   }
 
-  function onConnection(ws: WebSocket, matchId: string, since: number, wantsChat: boolean) {
-    const client: Client = { ws, matchId, lastSeq: since, syncing: true, buffer: [], alive: true, wantsChat };
+  function onConnection(ws: WebSocket, matchId: string, since: number, wants: { chat: boolean; commentary: boolean }) {
+    const client: Client = {
+      ws,
+      matchId,
+      lastSeq: since,
+      syncing: true,
+      buffer: [],
+      alive: true,
+      wantsChat: wants.chat,
+      wantsCommentary: wants.commentary,
+    };
     clients.add(client);
     join(client);
 
@@ -114,7 +129,7 @@ export function attachHub(server: Server, bus: BallBus, options: HubOptions): Hu
     }
     // Add the client before subscribing, so a ball delivered during subscribe is not missed.
     const members = new Set<Client>([client]);
-    room = { clients: members, unsubscribe: () => {}, unsubscribeChat: () => {} };
+    room = { clients: members, unsubscribe: () => {}, unsubscribeChat: () => {}, unsubscribeCommentary: () => {} };
     rooms.set(client.matchId, room);
     room.unsubscribe = bus.subscribe(client.matchId, (ball) => {
       // Serialised once per ball, shared by every client of the match.
@@ -128,6 +143,13 @@ export function attachHub(server: Server, bus: BallBus, options: HubOptions): Hu
         for (const member of members) if (member.wantsChat) sendRaw(member, json);
       });
     }
+    if (options.commentaryBus) {
+      room.unsubscribeCommentary = options.commentaryBus.subscribe(client.matchId, (line) => {
+        // Sent as it comes; a client that missed lines reads them from GET /commentary.
+        const json = JSON.stringify(line);
+        for (const member of members) if (member.wantsCommentary) sendRaw(member, json);
+      });
+    }
   }
 
   function leave(client: Client) {
@@ -138,6 +160,7 @@ export function attachHub(server: Server, bus: BallBus, options: HubOptions): Hu
     if (room.clients.size === 0) {
       room.unsubscribe();
       room.unsubscribeChat();
+      room.unsubscribeCommentary();
       rooms.delete(client.matchId);
     }
   }

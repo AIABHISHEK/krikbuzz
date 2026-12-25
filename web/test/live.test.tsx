@@ -29,7 +29,7 @@ describe("useLiveMatch", () => {
     const { result } = renderHook(() => useLiveMatch("demo", fast));
 
     expect(FakeWebSocket.instances).toHaveLength(1);
-    expect(FakeWebSocket.latest().url).toBe("ws://localhost:3000/ws?matchId=demo&chat=1");
+    expect(FakeWebSocket.latest().url).toBe("ws://localhost:3000/ws?matchId=demo&chat=1&commentary=1");
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(result.current.scorecard?.innings[0]).toMatchObject({ runs: 5, overs: "0.3" });
   });

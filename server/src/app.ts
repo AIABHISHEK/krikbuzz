@@ -3,6 +3,7 @@ import { authRouter } from "./auth/routes.js";
 import { createModerator } from "./chat/moderation.js";
 import { MemoryRateLimiter } from "./chat/rateLimit.js";
 import { chatRouter, type ChatDeps } from "./chat/routes.js";
+import { commentaryRouter } from "./commentary/routes.js";
 import { config } from "./config.js";
 import { matchesRouter } from "./matches/routes.js";
 import { HttpError } from "./http/errors.js";
@@ -37,6 +38,7 @@ export function createApp(deps: AppDeps = {}): Express {
   app.use("/api/matches", matchesRouter);
   app.use("/api/matches/:id", predictionsRouter);
   app.use("/api/matches/:id", chatRouter(chatDeps(deps.chat)));
+  app.use("/api/matches/:id", commentaryRouter);
 
   // Unknown routes get a JSON 404 instead of Express's HTML page.
   app.use((_req, res) => {

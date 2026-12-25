@@ -8,6 +8,8 @@ import { closeDb } from "../src/db.js";
 import { ensureMatch } from "../src/matches/repo.js";
 import { InMemoryBallBus, type BallListener } from "../src/realtime/bus.js";
 import { InMemoryChatBus } from "../src/realtime/chatBus.js";
+import { InMemoryCommentaryBus } from "../src/realtime/commentaryBus.js";
+import { insertCommentary } from "../src/commentary/repo.js";
 import request from "supertest";
 import { attachHub, type Hub } from "../src/realtime/hub.js";
 import type { Ball } from "../src/scoring/types.js";
@@ -342,6 +344,52 @@ describe("WebSocket chat", () => {
     try {
       const id = await newMatch();
       expect((await upgradeStatus(srv.url(`matchId=${id}&chat=yes`))).status).toBe(400);
+    } finally {
+      await stopServer(srv);
+    }
+  });
+});
+
+describe("WebSocket commentary", () => {
+  it("sends commentary only to clients that ask with commentary=1", async () => {
+    const bus = new InMemoryBallBus();
+    const commentaryBus = new InMemoryCommentaryBus();
+    const server = createServer(createApp());
+    const hub = attachHub(server, bus, { heartbeatMs: 30_000, commentaryBus });
+    await new Promise<void>((resolve) => server.listen(0, resolve));
+    const { port } = server.address() as AddressInfo;
+    const url = (q: string) => `ws://localhost:${port}/ws?${q}`;
+    try {
+      const id = await newMatch();
+      const wants = await connect(url(`matchId=${id}&commentary=1`));
+      const chatOnly = await connect(url(`matchId=${id}&chat=1`));
+      const plain = await connect(url(`matchId=${id}`));
+      await sleep(50);
+
+      const [ball] = await commitBalls(id, 1);
+      bus.publish(ball!);
+      const line = await insertCommentary(id, ball!.seq, "Dot ball.", "template");
+      commentaryBus.publish(line!);
+
+      const got = await wants.waitFor(2);
+      expect(got.map((m) => m.type)).toEqual(["ball", "commentary"]);
+      expect(got[1]).toEqual(line);
+      await Promise.all([chatOnly.waitFor(1), plain.waitFor(1)]);
+      await sleep(50);
+      expect(chatOnly.messages.map((m) => m.type)).toEqual(["ball"]);
+      expect(plain.messages.map((m) => m.type)).toEqual(["ball"]);
+      await Promise.all([close(wants), close(chatOnly), close(plain)]);
+    } finally {
+      await hub.close();
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
+
+  it("refuses commentary=yes with 400", async () => {
+    const srv = await startServer();
+    try {
+      const id = await newMatch();
+      expect((await upgradeStatus(srv.url(`matchId=${id}&commentary=yes`))).status).toBe(400);
     } finally {
       await stopServer(srv);
     }

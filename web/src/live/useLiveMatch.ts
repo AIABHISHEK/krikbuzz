@@ -1,7 +1,7 @@
 import { buildScorecard, type Scorecard } from "@scoring";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { ApiError, apiFetch, NETWORK_ERROR_MESSAGE } from "../api/client";
-import type { BallMessage, BallsResponse, ChatMessage, ScorecardResponse } from "../api/types";
+import type { BallMessage, BallsResponse, ChatMessage, CommentaryMessage, ScorecardResponse } from "../api/types";
 import { initialLiveState, liveReducer } from "./state";
 
 export interface LiveOptions {
@@ -12,7 +12,9 @@ export interface LiveOptions {
   random?: () => number;
   /** Chat messages from the same socket. */
   onChat?: (message: ChatMessage) => void;
-  /** Called when the socket opens again after a drop, to catch up on what is not replayed by seq (chat). */
+  /** Commentary lines from the same socket. */
+  onCommentary?: (message: CommentaryMessage) => void;
+  /** Called when the socket opens again after a drop, to catch up on what is not replayed by seq (chat, commentary). */
   onReconnected?: () => void;
 }
 
@@ -23,8 +25,9 @@ function wsUrl(matchId: string, since: number | null): string {
   const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
   const query = new URLSearchParams({ matchId });
   if (since !== null) query.set("since", String(since));
-  // One socket for balls and chat; without chat=1 the server sends balls only.
+  // One socket for balls, chat and commentary; without these the server sends balls only.
   query.set("chat", "1");
+  query.set("commentary", "1");
   return `${protocol}//${window.location.host}/ws?${query}`;
 }
 
@@ -131,6 +134,10 @@ export function useLiveMatch(matchId: string, options: LiveOptions = {}) {
         const type = (message as { type?: unknown } | null)?.type;
         if (type === "chat") {
           optionsRef.current.onChat?.(message as ChatMessage);
+          return;
+        }
+        if (type === "commentary") {
+          optionsRef.current.onCommentary?.(message as CommentaryMessage);
           return;
         }
         if (type !== "ball") return;

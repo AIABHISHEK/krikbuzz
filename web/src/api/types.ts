@@ -40,6 +40,22 @@ export interface BallsResponse {
   hasMore: boolean;
 }
 
+/** One ball's commentary line, over REST and the WebSocket. */
+export interface CommentaryMessage {
+  type: "commentary";
+  matchId: string;
+  seq: number;
+  text: string;
+  /** "ai" (checked against the ball's facts) or "template" (the fallback). */
+  source: "ai" | "template";
+  createdAt: string;
+}
+
+export interface CommentaryResponse {
+  commentary: CommentaryMessage[];
+  hasMore: boolean;
+}
+
 export interface ScorecardResponse {
   match: Match;
   gameNo: number;

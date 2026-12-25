@@ -15,6 +15,7 @@ import { Tabs } from "../components/Tabs";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
 import { feedRows } from "../live/feed";
 import { useChat } from "../live/useChat";
+import { useCommentary } from "../live/useCommentary";
 import { useLeaderboard } from "../live/useLeaderboard";
 import { useLiveMatch } from "../live/useLiveMatch";
 import { usePredictions } from "../live/usePredictions";
@@ -47,8 +48,18 @@ export function MatchPage() {
   const { id = "" } = useParams();
   const [tab, setTab] = useState<TabId>("live");
   const chat = useChat(id, tab === "chat");
-  // Chat rides the same socket; after a drop, chat catches up by id (balls catch up by seq).
-  const live = useLiveMatch(id, { onChat: chat.receive, onReconnected: () => void chat.catchUp() });
+  // Chat and commentary ride the same socket; after a drop they reload what was missed
+  // (balls catch up by seq on their own). The callbacks run after render, once
+  // `commentary` below exists.
+  const live = useLiveMatch(id, {
+    onChat: chat.receive,
+    onCommentary: (line) => commentary.receive(line),
+    onReconnected: () => {
+      void chat.catchUp();
+      commentary.catchUp();
+    },
+  });
+  const commentary = useCommentary(id, live.gameNo);
   const { state: auth } = useAuth();
   const signedIn = auth.status === "signedIn";
   const predictions = usePredictions(id, live.gameNo, signedIn);
@@ -101,7 +112,7 @@ export function MatchPage() {
             {tab === "live" && (
               <>
                 <PredictCard gameNo={gameNo} balls={balls} scorecard={scorecard} signedIn={signedIn} predictions={predictions} />
-                <BallFeed balls={balls} />
+                <BallFeed balls={balls} commentary={commentary.lines} />
               </>
             )}
             {tab === "scorecard" && <ScorecardTables match={match} scorecard={scorecard} />}

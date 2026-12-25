@@ -2,8 +2,14 @@ import type { BallMessage } from "../../api/types";
 import { chipKind, chipLabel, chipName, outcomeText, overBall } from "../../live/describe";
 import { feedRows } from "../../live/feed";
 
+interface BallFeedProps {
+  balls: readonly BallMessage[];
+  /** Commentary line by seq; a ball without one shows just its outcome. */
+  commentary?: ReadonlyMap<number, string>;
+}
+
 /** Every delivery of the game, newest first (design system: BallFeed). */
-export function BallFeed({ balls }: { balls: readonly BallMessage[] }) {
+export function BallFeed({ balls, commentary }: BallFeedProps) {
   if (balls.length === 0) {
     return (
       <div className="kb-empty">
@@ -38,6 +44,7 @@ export function BallFeed({ balls }: { balls: readonly BallMessage[] }) {
                   outcomeText(row.ball)
                 )}
               </p>
+              {commentary?.has(row.ball.seq) && <p className="kb-feed__comment">{commentary.get(row.ball.seq)}</p>}
             </div>
           </li>
         ),

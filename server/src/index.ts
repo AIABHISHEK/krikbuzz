@@ -1,21 +1,35 @@
 import { createServer } from "node:http";
 import { createApp } from "./app.js";
-import { toBallMessage } from "./balls/repo.js";
+import { CommentaryService } from "./commentary/service.js";
+import { GeminiWriter } from "./commentary/writer.js";
 import { config } from "./config.js";
 import { closeDb } from "./db.js";
 import { InMemoryBallBus } from "./realtime/bus.js";
 import { InMemoryChatBus } from "./realtime/chatBus.js";
+import { InMemoryCommentaryBus } from "./realtime/commentaryBus.js";
 import { attachHub } from "./realtime/hub.js";
+import { broadcastBalls } from "./simulator/broadcast.js";
 import { createDemoSimulator } from "./simulator/demo.js";
+import { DEMO_TEAMS } from "./simulator/teams.js";
 
 const bus = new InMemoryBallBus();
 const chatBus = new InMemoryChatBus();
+const commentaryBus = new InMemoryCommentaryBus();
 const server = createServer(createApp({ chat: { bus: chatBus } }));
-const hub = attachHub(server, bus, { heartbeatMs: config.ws.heartbeatMs, chatBus });
+const hub = attachHub(server, bus, { heartbeatMs: config.ws.heartbeatMs, chatBus, commentaryBus });
 const simulator = config.simulator.enabled ? createDemoSimulator() : null;
 
+const { gemini } = config;
+const commentary = new CommentaryService({
+  writer: config.commentary.ai && gemini.apiKey ? new GeminiWriter(gemini.apiKey, gemini.model, gemini.timeoutMs) : null,
+  roster: DEMO_TEAMS.flatMap((team) => team.players),
+  maxInFlight: config.commentary.maxInFlight,
+  aiPerMinute: config.commentary.aiPerMinute,
+  publish: (line) => commentaryBus.publish(line),
+});
+
 // The simulator emits a ball only after it is committed, so the hub can always replay it.
-simulator?.on("ball", (row) => bus.publish(toBallMessage(row)));
+if (simulator) broadcastBalls(simulator, { bus, commentary });
 
 server.listen(config.port, () => {
   console.log(`Krikbuzz server listening on http://localhost:${config.port} (WebSocket at /ws)`);
@@ -25,6 +39,7 @@ server.listen(config.port, () => {
 async function shutdown(signal: string) {
   console.log(`${signal} received, shutting down`);
   await simulator?.stop().catch((err) => console.error("Simulator stop failed:", err));
+  await commentary.idle().catch((err) => console.error("Commentary drain failed:", err));
   await hub.close().catch((err) => console.error("WebSocket hub close failed:", err));
   server.close(() => {
     closeDb().finally(() => process.exit(0));

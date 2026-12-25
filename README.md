@@ -29,7 +29,7 @@ In a second terminal:
 npm run dev:web    # Web app on http://localhost:5173 (proxies /api and /ws to the API)
 ```
 
-For AI chat moderation, set `GEMINI_API_KEY` in `.env` (from Google AI Studio). Without it, chat is moderated by the word filter alone. `GEMINI_MODEL` defaults to `gemini-3.5-flash-lite`.
+For AI chat moderation and AI commentary, set `GEMINI_API_KEY` in `.env` (from Google AI Studio). Without it, chat is moderated by the word filter alone and commentary uses template lines. `GEMINI_MODEL` defaults to `gemini-3.5-flash-lite`.
 
 ## Scripts
 
@@ -89,6 +89,7 @@ The server drives an always-live match with id `demo`: fictional teams (Coastal 
 | GET | `/api/matches/:id/leaderboard?game=<n>` | `{gameNo,leaderboard,me,total}`: fans ranked by points for one game (default: current), top 50; `me` is your row when signed in |
 | POST | `/api/matches/:id/chat` | Fan. `{text}` (1-500 characters) returns 201 `{message}`. 429 over the rate limit (`retryAfter`, `Retry-After`), 422 if moderation blocks it |
 | GET | `/api/matches/:id/chat?after=<id>&limit=<n>` | `{messages}`: the latest messages (default 50), or the ones after an id, oldest first |
+| GET | `/api/matches/:id/commentary?since=<seq>&game=<n>` | `{commentary,hasMore}`: one line per ball (`seq`, `text`, `source` `ai` or `template`) for balls after since, oldest first, at most 1000. Optional `game` |
 
 Auth: `Authorization: Bearer <token>`. Roles `fan` and `admin` are checked on the server against the database on every request.
 
@@ -108,6 +109,15 @@ Match reads are public (no token). Each ball has `"type":"ball"` and an increasi
 - Moderation in two layers: a word filter ([obscenity](https://www.npmjs.com/package/obscenity)) blocks swearing and look-alike spellings instantly; Gemini judges the rest (insults, threats, hate, other languages) and answers in a fixed JSON shape. If Gemini is down, slow (3 s) or not configured, the word filter decides. Blocked messages are not stored.
 - Messages go out over the WebSocket to clients that connect with `chat=1`.
 
+## Commentary
+
+- One line for every ball, written after the ball has gone out: the ball is never held up. Lines can arrive a little after their ball, and not always in seq order.
+- Gemini gets only the facts of that ball: over, bowler, batter, runs, extras, wicket, the score after it and, in a chase, runs needed and balls left. Nothing else about the match.
+- Every AI line is checked before use: each number in it (digits or words) must be in the facts, it may name only the players in that ball, it may not claim stats or history ("record", "hat-trick", "again") or count overs ("the fourth over"), and it must be one line of at most 160 characters. A line that fails gets the template line instead.
+- Template lines are built from the same facts and add the score and the chase. They are used when Gemini is off, slow (3 s), failing, busy (2 calls at once) or out of budget.
+- Budget: Gemini's free tier allows 15 requests a minute per key, shared with chat moderation. Commentary uses at most 8 a minute (`COMMENTARY_AI_PER_MINUTE`): wickets, boundaries and extras may use all of them, other balls half. After a 429 the AI is paused until Google's retry time, after a 503 for 10 s.
+- `COMMENTARY_AI=off` uses template lines only. Only the server running the simulator writes commentary, and a ball keeps its first line.
+
 ## WebSocket
 
 `ws://localhost:4000/ws?matchId=<id>&since=<seq>` (public, no token).
@@ -116,7 +126,7 @@ Match reads are public (no token). Each ball has `"type":"ball"` and an increasi
 - With `since`, you first get every stored ball after it, then live balls. Without `since`, live balls only.
 - Each seq is sent once, in order. If the server notices a missed ball, it fills the gap from the database before sending the next one.
 - Reconnect with `since=<last seq you received>` to get exactly what you missed.
-- Add `chat=1` to also get chat messages (`"type":"chat"`, no seq). Without it, a client gets balls only.
+- Add `chat=1` to also get chat messages (`"type":"chat"`, no seq), and `commentary=1` to get commentary lines (`"type":"commentary"` with the `seq` of their ball). Without them, a client gets balls only. Commentary is not replayed on connect: read missed lines from `GET /commentary`.
 - An unknown match is refused with HTTP 404, a bad query with 400.
 - The server pings every 30 s (`WS_HEARTBEAT_MS`) and drops clients that do not answer. A client too slow to read (over 1 MB queued) is dropped and can reconnect with its last seq.
 
@@ -128,6 +138,7 @@ Match reads are public (no token). Each ball has `"type":"ball"` and an increasi
 - Match screen (`/match/:id`): scoreboard, the current over, a ball-by-ball feed (newest first) and a scorecard tab. Screen readers hear one summary per over, not every ball.
 - Live data: the page opens the WebSocket first (live only), then loads the current game with `balls?game=<n>` and merges both by `seq`, so no ball is lost or counted twice. The score is rebuilt in the browser from the balls with the server's own scoring code (`server/src/scoring`, imported as `@scoring`; it must not import anything outside its folder, and a test checks that).
 - Predict card on the Live tab (next over, lock in, locked, result with points; signed-out fans get "Log in to predict"). Results show the moment the over's last ball arrives, worked out with the same scoring code as the server. A Leaderboard tab reloads a moment after each over ends.
+- Ball feed: each ball shows its commentary line under the outcome once it arrives. The current game's lines load from `GET /commentary` and again after a reconnect; if they fail to load, the feed still shows every ball.
 - Chat tab: messages with the composer pinned at the bottom; a refused message keeps its text (countdown for 429, rules note for 422). After a reconnect, missed messages are read with `?after=<last id>`.
 - Reconnect: on a drop the page keeps the last score, shows "Reconnecting", and reconnects with `since=<last seq>`. Waits grow from 1 s to 10 s with random jitter; it reconnects at once when the browser comes back online, and after 15 s without a ball during a live game.
 - Tests: Vitest + Testing Library in jsdom, with `fetch` and `WebSocket` mocked (`npm test -w web`).

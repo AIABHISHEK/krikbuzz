@@ -47,6 +47,13 @@ export const config = {
     rateLimit: intFromEnv("CHAT_RATE_LIMIT", 5),
     rateWindowMs: intFromEnv("CHAT_RATE_WINDOW_MS", 10000),
   },
+  commentary: {
+    // "off": template lines only, no Gemini calls (also the case without GEMINI_API_KEY).
+    ai: process.env.COMMENTARY_AI !== "off",
+    maxInFlight: intFromEnv("COMMENTARY_MAX_IN_FLIGHT", 2),
+    // Gemini's free tier allows 15 requests a minute per key, shared with chat moderation.
+    aiPerMinute: intFromEnv("COMMENTARY_AI_PER_MINUTE", 8),
+  },
   simulator: {
     enabled: process.env.SIMULATOR_ENABLED !== "false",
     // The brief requires at least one ball every 3 seconds.

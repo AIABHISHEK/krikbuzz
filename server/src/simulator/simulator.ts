@@ -1,8 +1,10 @@
 import { EventEmitter } from "node:events";
 import type { PoolClient } from "pg";
 import { ballsOfGame, insertNextBall, type BallRow } from "../balls/repo.js";
+import type { ScoreAfter } from "../commentary/facts.js";
 import { pool } from "../db.js";
 import { ensureMatch, setMatchStatus, startNextGame } from "../matches/repo.js";
+import { isLegal, totalRuns } from "../scoring/index.js";
 import { applyBall, initialState, nextDelivery, stateFromBalls, type GameState } from "./engine.js";
 import type { Rng } from "./rng.js";
 import type { Team } from "./teams.js";
@@ -21,7 +23,8 @@ export interface SimulatorOptions {
 }
 
 export interface SimulatorEvents {
-  ball: [BallRow];
+  /** A committed ball, with the batting side's score right after it (in that ball's innings). */
+  ball: [BallRow, ScoreAfter];
   gameStart: [{ matchId: string; gameNo: number }];
   gameEnd: [{ matchId: string; gameNo: number }];
 }
@@ -206,8 +209,17 @@ export class MatchSimulator extends EventEmitter<SimulatorEvents> {
         const endsOver =
           next.gameOver || next.innings !== this.state.innings || next.overNo !== this.state.overNo;
         const row = await insertNextBall(this.opts.matchId, this.gameNo, delivery, db, { endsOver });
+        // From the state before the ball: `next` may already be the next innings.
+        const prev = this.state;
+        const score: ScoreAfter = {
+          runs: prev.runs + totalRuns(delivery),
+          wickets: prev.wickets + (delivery.wicket_kind ? 1 : 0),
+          legalBalls: prev.legalBalls + (isLegal(delivery) ? 1 : 0),
+          target: prev.target,
+          oversPerInnings: prev.oversPerInnings,
+        };
         this.state = next;
-        this.emit("ball", row);
+        this.emit("ball", row, score);
 
         if (this.state.gameOver) {
           await setMatchStatus(this.opts.matchId, "completed", db);
