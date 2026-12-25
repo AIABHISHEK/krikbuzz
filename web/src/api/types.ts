@@ -1,5 +1,5 @@
 // Shapes returned by the Krikbuzz API (see the root README's API table).
-import type { Ball, Scorecard } from "@scoring";
+import type { Ball, Bucket, Scorecard } from "@scoring";
 
 export type Role = "fan" | "admin";
 
@@ -44,4 +44,37 @@ export interface ScorecardResponse {
   match: Match;
   gameNo: number;
   scorecard: Scorecard;
+}
+
+/** A fan's prediction. `over` starts at 0, like `over_no` in balls. */
+export interface Prediction {
+  id: string;
+  matchId: string;
+  gameNo: number;
+  innings: 1 | 2;
+  over: number;
+  bucket: Bucket;
+  /** Null until the over is scored. */
+  points: number | null;
+  createdAt: string;
+}
+
+export interface MyPredictionsResponse {
+  gameNo: number;
+  predictions: Prediction[];
+}
+
+export interface LeaderboardRow {
+  rank: number;
+  name: string;
+  points: number;
+  predictions: number;
+  you: boolean;
+}
+
+export interface LeaderboardResponse {
+  gameNo: number;
+  leaderboard: LeaderboardRow[];
+  me: LeaderboardRow | null;
+  total: number;
 }

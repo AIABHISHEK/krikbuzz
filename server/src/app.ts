@@ -2,6 +2,7 @@ import express, { type ErrorRequestHandler, type Express } from "express";
 import { authRouter } from "./auth/routes.js";
 import { matchesRouter } from "./matches/routes.js";
 import { HttpError } from "./http/errors.js";
+import { predictionsRouter } from "./predictions/routes.js";
 
 export function createApp(): Express {
   const app = express();
@@ -15,6 +16,7 @@ export function createApp(): Express {
 
   app.use("/api/auth", authRouter);
   app.use("/api/matches", matchesRouter);
+  app.use("/api/matches/:id", predictionsRouter);
 
   // Unknown routes get a JSON 404 instead of Express's HTML page.
   app.use((_req, res) => {

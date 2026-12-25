@@ -9,12 +9,15 @@ export interface FieldError {
 export class ApiError extends Error {
   readonly status: number;
   readonly details: FieldError[];
+  /** The whole JSON error body, for errors that carry data (a 409 returns the existing prediction). */
+  readonly body: unknown;
 
-  constructor(status: number, message: string, details: FieldError[] = []) {
+  constructor(status: number, message: string, details: FieldError[] = [], body: unknown = null) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.details = details;
+    this.body = body;
   }
 
   /** The message for one form field, if the server sent one. */
@@ -66,7 +69,7 @@ export async function apiFetch<T>(path: string, options: RequestOptions = {}): P
     const message =
       res.status >= 500 || typeof payload.error !== "string" ? SERVER_ERROR_MESSAGE : payload.error;
     const details = Array.isArray(payload.details) ? (payload.details as FieldError[]) : [];
-    throw new ApiError(res.status, message, details);
+    throw new ApiError(res.status, message, details, data);
   }
   return data as T;
 }

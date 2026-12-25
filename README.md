@@ -82,10 +82,21 @@ The server drives an always-live match with id `demo`: fictional teams (Coastal 
 | GET | `/api/matches` | `{matches:[{id,title,teamA,teamB,status,oversPerInnings,currentGame}]}` |
 | GET | `/api/matches/:id/balls?since=<seq>&game=<n>` | `{balls,hasMore}`: balls with seq > since (default 0), oldest first, at most 1000. Optional `game` keeps one game of the looping demo |
 | GET | `/api/matches/:id/scorecard` | `{match,gameNo,scorecard}` for the current game |
+| POST | `/api/matches/:id/predictions` | Fan. `{innings, over, bucket}` returns 201 `{prediction}`. 409 if already predicted (with the existing one), 422 if the over has started |
+| GET | `/api/matches/:id/predictions/me?game=<n>` | Fan. Your predictions for a game (default: current) |
+| GET | `/api/matches/:id/leaderboard?game=<n>` | `{gameNo,leaderboard,me,total}`: fans ranked by points for one game (default: current), top 50; `me` is your row when signed in |
 
 Auth: `Authorization: Bearer <token>`. Roles `fan` and `admin` are checked on the server against the database on every request.
 
 Match reads are public (no token). Each ball has `"type":"ball"` and an increasing integer `seq` that never restarts, even when the demo starts a new game. To catch up after a disconnect, call `balls?since=<last seq seen>`; if `hasMore` is true, call again from the last seq returned.
+
+## Predictions
+
+- Before an over, a fan predicts its total runs (extras included): `0-5`, `6-10` or `11+`. `over` starts at 0, like `over_no` in balls (`over: 2` is the 3rd over).
+- One prediction per fan per over, no changes. An over locks when its first ball is stored: the check and the ball write lock the same match row, so a late prediction can never slip in.
+- Scoring: 10 points for the right bucket, 3 for the bucket next to it, 0 otherwise. The over is scored in the same transaction as its last ball, so exactly once. An over cut short (all out, target reached) is scored on the runs it had; an over never bowled stays unscored.
+- Between demo games, predictions go to the next game, so its first over can be predicted too.
+- The leaderboard is per game. Ties share a rank. It is cached for 2 s per server, so many fans cost one query.
 
 ## WebSocket
 
@@ -105,5 +116,6 @@ Match reads are public (no token). Each ball has `"type":"ball"` and an increasi
 - The login token is kept in `localStorage` and sent as `Authorization: Bearer <token>`.
 - Match screen (`/match/:id`): scoreboard, the current over, a ball-by-ball feed (newest first) and a scorecard tab. Screen readers hear one summary per over, not every ball.
 - Live data: the page opens the WebSocket first (live only), then loads the current game with `balls?game=<n>` and merges both by `seq`, so no ball is lost or counted twice. The score is rebuilt in the browser from the balls with the server's own scoring code (`server/src/scoring`, imported as `@scoring`; it must not import anything outside its folder, and a test checks that).
+- Predict card on the Live tab (next over, lock in, locked, result with points; signed-out fans get "Log in to predict"). Results show the moment the over's last ball arrives, worked out with the same scoring code as the server. A Leaderboard tab reloads a moment after each over ends.
 - Reconnect: on a drop the page keeps the last score, shows "Reconnecting", and reconnects with `since=<last seq>`. Waits grow from 1 s to 10 s with random jitter; it reconnects at once when the browser comes back online, and after 15 s without a ball during a live game.
 - Tests: Vitest + Testing Library in jsdom, with `fetch` and `WebSocket` mocked (`npm test -w web`).

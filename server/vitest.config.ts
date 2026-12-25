@@ -26,14 +26,14 @@ export default defineConfig({
     projects: [
       {
         // Pure functions: no database or Docker needed.
-        test: { name: "unit", include: ["test/scoring/**/*.test.ts", "test/simulator/**/*.test.ts"], env },
+        test: { name: "unit", include: ["test/scoring/**/*.test.ts", "test/simulator/**/*.test.ts", "test/unit/**/*.test.ts"], env },
       },
       {
         // HTTP and database tests against the _test database.
         test: {
           name: "db",
           include: ["test/**/*.test.ts"],
-          exclude: ["test/scoring/**", "test/simulator/**"],
+          exclude: ["test/scoring/**", "test/simulator/**", "test/unit/**"],
           globalSetup: ["test/global-setup.ts"],
           env,
         },

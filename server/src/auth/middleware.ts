@@ -33,6 +33,18 @@ export const requireAuth: RequestHandler = async (req, _res, next) => {
   next();
 };
 
+/**
+ * Like requireAuth, but a missing or invalid token just means "signed out".
+ * For public reads that show a little more to a signed-in fan.
+ */
+export const optionalAuth: RequestHandler = async (req, _res, next) => {
+  const token = bearerToken(req.headers.authorization);
+  const userId = token ? await verifyToken(token) : null;
+  const user = userId ? await findUserById(userId) : null;
+  if (user) req.user = user;
+  next();
+};
+
 /** Use after requireAuth. */
 export function requireRole(role: Role): RequestHandler {
   return (req, _res, next) => {

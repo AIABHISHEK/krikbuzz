@@ -1,5 +1,6 @@
 import type { PoolClient } from "pg";
 import { pool, type Db } from "../db.js";
+import { settleOver } from "../predictions/repo.js";
 import type { Ball } from "../scoring/types.js";
 
 /** A stored delivery as sent to clients. */
@@ -19,17 +20,21 @@ const COLUMNS = `match_id, seq, game_no, innings, over_no, ball_in_over, batting
  * Pass `client` to write on a specific connection (the simulator passes its lock
  * connection, so a leader that lost its lock cannot write). Without it, a pool
  * connection is borrowed for the transaction.
+ *
+ * `endsOver`: this ball finishes its over (6th legal ball, or the innings or game ends).
+ * The over's predictions are then scored in the same transaction, so exactly once.
  */
 export async function insertNextBall(
   matchId: string,
   gameNo: number,
   ball: Omit<Ball, "seq">,
   client?: PoolClient,
+  { endsOver = false }: { endsOver?: boolean } = {},
 ): Promise<BallRow> {
-  if (client) return insertInTransaction(client, matchId, gameNo, ball);
+  if (client) return insertInTransaction(client, matchId, gameNo, ball, endsOver);
   const borrowed = await pool.connect();
   try {
-    return await insertInTransaction(borrowed, matchId, gameNo, ball);
+    return await insertInTransaction(borrowed, matchId, gameNo, ball, endsOver);
   } finally {
     borrowed.release();
   }
@@ -40,6 +45,7 @@ async function insertInTransaction(
   matchId: string,
   gameNo: number,
   ball: Omit<Ball, "seq">,
+  endsOver: boolean,
 ): Promise<BallRow> {
   try {
     await client.query("BEGIN");
@@ -68,6 +74,7 @@ async function insertInTransaction(
         ball.wicket_player,
       ],
     );
+    if (endsOver) await settleOver(client, matchId, gameNo, ball.innings, ball.over_no);
     await client.query("COMMIT");
     return rows[0]!;
   } catch (err) {

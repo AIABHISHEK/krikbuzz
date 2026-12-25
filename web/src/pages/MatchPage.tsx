@@ -2,21 +2,33 @@ import type { Scorecard } from "@scoring";
 import { useState } from "react";
 import { Link, useParams } from "react-router";
 import type { BallMessage } from "../api/types";
+import { useAuth } from "../auth/context";
 import { BallFeed } from "../components/match/BallFeed";
+import { Leaderboard } from "../components/match/Leaderboard";
 import { OverStrip } from "../components/match/OverStrip";
+import { PredictCard } from "../components/match/PredictCard";
 import { Scoreboard } from "../components/match/Scoreboard";
 import { ScorecardTables } from "../components/match/ScorecardTables";
 import { EmptyState, ErrorBanner, SkeletonRows } from "../components/Status";
 import { Tabs } from "../components/Tabs";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
 import { feedRows } from "../live/feed";
+import { useLeaderboard } from "../live/useLeaderboard";
 import { useLiveMatch } from "../live/useLiveMatch";
+import { usePredictions } from "../live/usePredictions";
 
-type TabId = "live" | "scorecard";
+type TabId = "live" | "scorecard" | "leaderboard";
 const TABS = [
   { id: "live", label: "Live" },
   { id: "scorecard", label: "Scorecard" },
+  { id: "leaderboard", label: "Leaderboard" },
 ] as const;
+
+/** Changes whenever an over (or an innings) ends: the moment the leaderboard changes. */
+function finishedOversKey(scorecard: Scorecard | null): string {
+  if (!scorecard) return "";
+  return scorecard.innings.map((i) => `${Math.floor(i.legalBalls / 6)}${i.complete ? "c" : ""}`).join("|");
+}
 
 /**
  * What screen readers hear: one calm summary per over (and the result), never every
@@ -32,6 +44,14 @@ export function MatchPage() {
   const { id = "" } = useParams();
   const live = useLiveMatch(id);
   const [tab, setTab] = useState<TabId>("live");
+  const { state: auth } = useAuth();
+  const signedIn = auth.status === "signedIn";
+  const predictions = usePredictions(id, live.gameNo, signedIn);
+  const board = useLeaderboard(id, live.gameNo, {
+    active: tab === "leaderboard",
+    // Also changes when the fan signs in or out, so the "You" row updates.
+    overKey: `${finishedOversKey(live.scorecard)}:${signedIn}`,
+  });
   useDocumentTitle(live.notFound ? "Match not found" : (live.match?.title ?? "Match"));
 
   if (live.notFound) {
@@ -73,7 +93,20 @@ export function MatchPage() {
             aria-labelledby={`match-tab-${tab}`}
             tabIndex={0}
           >
-            {tab === "live" ? <BallFeed balls={balls} /> : <ScorecardTables match={match} scorecard={scorecard} />}
+            {tab === "live" && (
+              <>
+                <PredictCard gameNo={gameNo} balls={balls} scorecard={scorecard} signedIn={signedIn} predictions={predictions} />
+                <BallFeed balls={balls} />
+              </>
+            )}
+            {tab === "scorecard" && <ScorecardTables match={match} scorecard={scorecard} />}
+            {tab === "leaderboard" && (
+              <>
+                {board.error && <ErrorBanner message={board.error.message} onRetry={board.reload} />}
+                {board.loading && <SkeletonRows label="Loading leaderboard" rows={4} />}
+                {board.data && <Leaderboard data={board.data} />}
+              </>
+            )}
           </div>
         </>
       )}

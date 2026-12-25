@@ -1,7 +1,10 @@
 import { afterAll, describe, expect, it } from "vitest";
 import type { BallRow } from "../src/balls/repo.js";
 import { closeDb, pool } from "../src/db.js";
-import { findMatch } from "../src/matches/repo.js";
+import { ensureMatch, findMatch } from "../src/matches/repo.js";
+import { createPrediction } from "../src/predictions/repo.js";
+import { BUCKETS, pointsFor, totalRuns } from "../src/scoring/index.js";
+import { insertUser } from "../src/users/repo.js";
 import { seededRng } from "../src/simulator/rng.js";
 import { MatchSimulator } from "../src/simulator/simulator.js";
 import { DEMO_TEAMS } from "../src/simulator/teams.js";
@@ -77,6 +80,39 @@ describe("MatchSimulator (database)", () => {
     expect(next!.game_no).toBe(before.at(-1)!.game_no);
     // The innings carries on: no new game started just because the process restarted.
     expect(next!.innings).toBe(before.at(-1)!.innings);
+  });
+
+  it("scores predictions for every over it bowls, in both innings", async () => {
+    const matchId = `sim-${crypto.randomUUID()}`;
+    await ensureMatch({ id: matchId, title: "Test match", teamA: "A", teamB: "B", oversPerInnings: 1 });
+    const users = await Promise.all(
+      BUCKETS.map((_, i) =>
+        insertUser({ email: `${crypto.randomUUID()}@example.com`, name: `Fan ${i}`, passwordHash: "x", role: "fan" }),
+      ),
+    );
+    for (const [i, user] of users.entries()) {
+      for (const inningsNo of [1, 2] as const) {
+        const r = await createPrediction({ userId: user.id, matchId, innings: inningsNo, over: 0, bucket: BUCKETS[i]! });
+        expect(r.kind).toBe("created");
+      }
+    }
+
+    const sim = makeSim(matchId, 9);
+    const gameOver = new Promise<void>((resolve) => sim.once("gameEnd", () => resolve()));
+    await sim.start();
+    await gameOver;
+    await sim.stop();
+
+    const { rows: balls } = await pool.query<BallRow>("SELECT * FROM balls WHERE match_id = $1 AND game_no = 1", [matchId]);
+    const { rows: predictions } = await pool.query<{ innings: 1 | 2; bucket: (typeof BUCKETS)[number]; points: number | null }>(
+      "SELECT innings, bucket, points FROM predictions WHERE match_id = $1",
+      [matchId],
+    );
+    expect(predictions).toHaveLength(6);
+    for (const p of predictions) {
+      const runs = balls.filter((b) => b.innings === p.innings && b.over_no === 0).reduce((s, b) => s + totalRuns(b), 0);
+      expect(p.points, `innings ${p.innings} ${p.bucket}`).toBe(pointsFor(p.bucket, runs));
+    }
   });
 
   it("lets only one simulator lead a match", async () => {

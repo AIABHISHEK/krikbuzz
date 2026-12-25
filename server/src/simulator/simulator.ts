@@ -201,8 +201,12 @@ export class MatchSimulator extends EventEmitter<SimulatorEvents> {
         await this.beginNextGame();
       } else {
         const delivery = nextDelivery(this.state, this.opts.rng);
-        const row = await insertNextBall(this.opts.matchId, this.gameNo, delivery, db);
-        this.state = applyBall(this.state, delivery);
+        // Work out the state first (pure), so the store knows whether this ball ends the over.
+        const next = applyBall(this.state, delivery);
+        const endsOver =
+          next.gameOver || next.innings !== this.state.innings || next.overNo !== this.state.overNo;
+        const row = await insertNextBall(this.opts.matchId, this.gameNo, delivery, db, { endsOver });
+        this.state = next;
         this.emit("ball", row);
 
         if (this.state.gameOver) {
