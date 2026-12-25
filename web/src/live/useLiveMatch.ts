@@ -1,7 +1,7 @@
 import { buildScorecard, type Scorecard } from "@scoring";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { ApiError, apiFetch, NETWORK_ERROR_MESSAGE } from "../api/client";
-import type { BallMessage, BallsResponse, ScorecardResponse } from "../api/types";
+import type { BallMessage, BallsResponse, ChatMessage, ScorecardResponse } from "../api/types";
 import { initialLiveState, liveReducer } from "./state";
 
 export interface LiveOptions {
@@ -10,6 +10,10 @@ export interface LiveOptions {
   /** Reconnect after this long without a message while a game is in progress. */
   staleMs?: number;
   random?: () => number;
+  /** Chat messages from the same socket. */
+  onChat?: (message: ChatMessage) => void;
+  /** Called when the socket opens again after a drop, to catch up on what is not replayed by seq (chat). */
+  onReconnected?: () => void;
 }
 
 const DEFAULT_BACKOFF_MS = [1000, 2000, 4000, 8000, 10000];
@@ -19,6 +23,8 @@ function wsUrl(matchId: string, since: number | null): string {
   const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
   const query = new URLSearchParams({ matchId });
   if (since !== null) query.set("since", String(since));
+  // One socket for balls and chat; without chat=1 the server sends balls only.
+  query.set("chat", "1");
   return `${protocol}//${window.location.host}/ws?${query}`;
 }
 
@@ -67,6 +73,7 @@ export function useLiveMatch(matchId: string, options: LiveOptions = {}) {
     let staleTimer: ReturnType<typeof setTimeout> | undefined;
     let waiting = false;
     let disposed = false;
+    let opened = false;
 
     const armStale = () => {
       clearTimeout(staleTimer);
@@ -110,6 +117,8 @@ export function useLiveMatch(matchId: string, options: LiveOptions = {}) {
         attempt = 0;
         dispatch({ type: "connection", connection: "open" });
         armStale();
+        if (opened) optionsRef.current.onReconnected?.();
+        opened = true;
       };
       ws.onmessage = (event: MessageEvent) => {
         armStale();
@@ -119,7 +128,12 @@ export function useLiveMatch(matchId: string, options: LiveOptions = {}) {
         } catch {
           return;
         }
-        if ((message as { type?: unknown } | null)?.type !== "ball") return;
+        const type = (message as { type?: unknown } | null)?.type;
+        if (type === "chat") {
+          optionsRef.current.onChat?.(message as ChatMessage);
+          return;
+        }
+        if (type !== "ball") return;
         const ball = message as BallMessage;
         live.current.lastSeq = Math.max(live.current.lastSeq, ball.seq);
         dispatch({ type: "ball", ball });

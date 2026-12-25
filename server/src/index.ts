@@ -4,12 +4,14 @@ import { toBallMessage } from "./balls/repo.js";
 import { config } from "./config.js";
 import { closeDb } from "./db.js";
 import { InMemoryBallBus } from "./realtime/bus.js";
+import { InMemoryChatBus } from "./realtime/chatBus.js";
 import { attachHub } from "./realtime/hub.js";
 import { createDemoSimulator } from "./simulator/demo.js";
 
-const server = createServer(createApp());
 const bus = new InMemoryBallBus();
-const hub = attachHub(server, bus, { heartbeatMs: config.ws.heartbeatMs });
+const chatBus = new InMemoryChatBus();
+const server = createServer(createApp({ chat: { bus: chatBus } }));
+const hub = attachHub(server, bus, { heartbeatMs: config.ws.heartbeatMs, chatBus });
 const simulator = config.simulator.enabled ? createDemoSimulator() : null;
 
 // The simulator emits a ball only after it is committed, so the hub can always replay it.

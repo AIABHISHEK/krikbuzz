@@ -6,6 +6,7 @@ import { ballsSince, latestSeq, MAX_BALLS_PER_PAGE, MAX_SEQ, toBallMessage, type
 import { HttpError, parseQuery } from "../http/errors.js";
 import { findMatch } from "../matches/repo.js";
 import type { BallBus } from "./bus.js";
+import type { ChatBus } from "./chatBus.js";
 
 export const WS_PATH = "/ws";
 
@@ -14,6 +15,8 @@ export interface HubOptions {
   heartbeatMs: number;
   /** A client with more unsent data than this is too slow and is dropped. */
   maxBufferedBytes?: number;
+  /** Chat messages, sent only to clients that connect with `chat=1`. */
+  chatBus?: ChatBus;
 }
 
 const DEFAULT_MAX_BUFFERED_BYTES = 1024 * 1024;
@@ -21,6 +24,8 @@ const DEFAULT_MAX_BUFFERED_BYTES = 1024 * 1024;
 const connectQuery = z.object({
   matchId: z.string().min(1).max(100),
   since: z.coerce.number().int().min(0).max(MAX_SEQ).optional(),
+  // Opt in to chat. Without it a client gets balls only, exactly as before.
+  chat: z.enum(["0", "1"]).optional(),
 });
 
 interface Client {
@@ -32,11 +37,13 @@ interface Client {
   syncing: boolean;
   buffer: BallMessage[];
   alive: boolean;
+  wantsChat: boolean;
 }
 
 interface Room {
   clients: Set<Client>;
   unsubscribe: () => void;
+  unsubscribeChat: () => void;
 }
 
 export interface Hub {
@@ -81,11 +88,12 @@ export function attachHub(server: Server, bus: BallBus, options: HubOptions): Hu
     const since = query.since ?? (await latestSeq(match.id));
     if (socket.destroyed) return;
 
-    wss.handleUpgrade(req, socket, head, (ws) => onConnection(ws, match.id, since));
+    const wantsChat = query.chat === "1";
+    wss.handleUpgrade(req, socket, head, (ws) => onConnection(ws, match.id, since, wantsChat));
   }
 
-  function onConnection(ws: WebSocket, matchId: string, since: number) {
-    const client: Client = { ws, matchId, lastSeq: since, syncing: true, buffer: [], alive: true };
+  function onConnection(ws: WebSocket, matchId: string, since: number, wantsChat: boolean) {
+    const client: Client = { ws, matchId, lastSeq: since, syncing: true, buffer: [], alive: true, wantsChat };
     clients.add(client);
     join(client);
 
@@ -106,13 +114,20 @@ export function attachHub(server: Server, bus: BallBus, options: HubOptions): Hu
     }
     // Add the client before subscribing, so a ball delivered during subscribe is not missed.
     const members = new Set<Client>([client]);
-    room = { clients: members, unsubscribe: () => {} };
+    room = { clients: members, unsubscribe: () => {}, unsubscribeChat: () => {} };
     rooms.set(client.matchId, room);
     room.unsubscribe = bus.subscribe(client.matchId, (ball) => {
       // Serialised once per ball, shared by every client of the match.
       const json = JSON.stringify(ball);
       for (const member of members) onLiveBall(member, ball, json);
     });
+    if (options.chatBus) {
+      room.unsubscribeChat = options.chatBus.subscribe(client.matchId, (message) => {
+        // Chat has no seq: it is sent as it comes, even during a ball replay.
+        const json = JSON.stringify(message);
+        for (const member of members) if (member.wantsChat) sendRaw(member, json);
+      });
+    }
   }
 
   function leave(client: Client) {
@@ -122,6 +137,7 @@ export function attachHub(server: Server, bus: BallBus, options: HubOptions): Hu
     room.clients.delete(client);
     if (room.clients.size === 0) {
       room.unsubscribe();
+      room.unsubscribeChat();
       rooms.delete(client.matchId);
     }
   }
@@ -166,15 +182,19 @@ export function attachHub(server: Server, bus: BallBus, options: HubOptions): Hu
   }
 
   function send(client: Client, seq: number, json: string) {
+    if (sendRaw(client, json)) client.lastSeq = seq;
+  }
+
+  function sendRaw(client: Client, json: string): boolean {
     const { ws } = client;
-    if (ws.readyState !== WebSocket.OPEN) return;
+    if (ws.readyState !== WebSocket.OPEN) return false;
     if (ws.bufferedAmount > maxBufferedBytes) {
       // The client cannot keep up; it can reconnect with its last seq and catch up.
       ws.terminate();
-      return;
+      return false;
     }
     ws.send(json);
-    client.lastSeq = seq;
+    return true;
   }
 
   const heartbeat = setInterval(() => {

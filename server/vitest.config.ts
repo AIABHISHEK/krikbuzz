@@ -19,6 +19,8 @@ const env = {
   DATABASE_URL: process.env.TEST_DATABASE_URL,
   // Fast hashing in tests only.
   BCRYPT_ROUNDS: "4",
+  // Tests never call Gemini, even when .env has a key.
+  GEMINI_API_KEY: "",
 };
 
 export default defineConfig({

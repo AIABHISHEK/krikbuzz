@@ -1,10 +1,29 @@
 import express, { type ErrorRequestHandler, type Express } from "express";
 import { authRouter } from "./auth/routes.js";
+import { createModerator } from "./chat/moderation.js";
+import { MemoryRateLimiter } from "./chat/rateLimit.js";
+import { chatRouter, type ChatDeps } from "./chat/routes.js";
+import { config } from "./config.js";
 import { matchesRouter } from "./matches/routes.js";
 import { HttpError } from "./http/errors.js";
 import { predictionsRouter } from "./predictions/routes.js";
+import { InMemoryChatBus } from "./realtime/chatBus.js";
 
-export function createApp(): Express {
+export interface AppDeps {
+  chat?: Partial<ChatDeps>;
+}
+
+function chatDeps(given: Partial<ChatDeps> = {}): ChatDeps {
+  const { rateLimit, rateWindowMs } = config.chat;
+  return {
+    moderator: given.moderator ?? createModerator(config.gemini),
+    limiter: given.limiter ?? new MemoryRateLimiter(rateLimit, rateWindowMs),
+    bus: given.bus ?? new InMemoryChatBus(),
+    limitText: given.limitText ?? `${rateLimit} messages every ${rateWindowMs / 1000} seconds`,
+  };
+}
+
+export function createApp(deps: AppDeps = {}): Express {
   const app = express();
 
   app.disable("x-powered-by");
@@ -17,6 +36,7 @@ export function createApp(): Express {
   app.use("/api/auth", authRouter);
   app.use("/api/matches", matchesRouter);
   app.use("/api/matches/:id", predictionsRouter);
+  app.use("/api/matches/:id", chatRouter(chatDeps(deps.chat)));
 
   // Unknown routes get a JSON 404 instead of Express's HTML page.
   app.use((_req, res) => {

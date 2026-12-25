@@ -78,3 +78,14 @@ export interface LeaderboardResponse {
   me: LeaderboardRow | null;
   total: number;
 }
+
+/** A fan chat message, over REST and the WebSocket. */
+export interface ChatMessage {
+  type: "chat";
+  id: number;
+  matchId: string;
+  userId: string;
+  name: string;
+  text: string;
+  createdAt: string;
+}

@@ -7,6 +7,8 @@ import { insertNextBall, toBallMessage, type BallMessage } from "../src/balls/re
 import { closeDb } from "../src/db.js";
 import { ensureMatch } from "../src/matches/repo.js";
 import { InMemoryBallBus, type BallListener } from "../src/realtime/bus.js";
+import { InMemoryChatBus } from "../src/realtime/chatBus.js";
+import request from "supertest";
 import { attachHub, type Hub } from "../src/realtime/hub.js";
 import type { Ball } from "../src/scoring/types.js";
 import { innings } from "./scoring/factory.js";
@@ -293,5 +295,55 @@ describe("WebSocket heartbeat", () => {
     const code = new Promise<number>((resolve) => client.ws.once("close", (c) => resolve(c)));
     await stopServer(srv);
     expect(await code).toBe(1001);
+  });
+});
+
+describe("WebSocket chat", () => {
+  it("sends chat only to clients that ask with chat=1; plain clients still get balls only", async () => {
+    const bus = new InMemoryBallBus();
+    const chatBus = new InMemoryChatBus();
+    const app = createApp({ chat: { bus: chatBus, moderator: { check: async () => ({ allowed: true, by: "ai", category: "none" }) } } });
+    const server = createServer(app);
+    const hub = attachHub(server, bus, { heartbeatMs: 30_000, chatBus });
+    await new Promise<void>((resolve) => server.listen(0, resolve));
+    const { port } = server.address() as AddressInfo;
+    const url = (q: string) => `ws://localhost:${port}/ws?${q}`;
+    try {
+      const id = await newMatch();
+      const chatty = await connect(url(`matchId=${id}&chat=1`));
+      const plain = await connect(url(`matchId=${id}`));
+      await sleep(50);
+
+      const signup = await request(server)
+        .post("/api/auth/signup")
+        .send({ email: `${crypto.randomUUID()}@example.com`, password: "password123", name: "Asha" });
+      const posted = await request(server)
+        .post(`/api/matches/${id}/chat`)
+        .set("Authorization", `Bearer ${signup.body.token}`)
+        .send({ text: "Six!" });
+      expect(posted.status).toBe(201);
+      for (const ball of await commitBalls(id, 1)) bus.publish(ball);
+
+      const got = await chatty.waitFor(2);
+      expect(got.map((m) => m.type).sort()).toEqual(["ball", "chat"]);
+      expect(got.find((m) => m.type === "chat")).toEqual(posted.body.message);
+      await plain.waitFor(1);
+      await sleep(50);
+      expect(plain.messages.map((m) => m.type)).toEqual(["ball"]);
+      await Promise.all([close(chatty), close(plain)]);
+    } finally {
+      await hub.close();
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
+
+  it("refuses chat=yes with 400", async () => {
+    const srv = await startServer();
+    try {
+      const id = await newMatch();
+      expect((await upgradeStatus(srv.url(`matchId=${id}&chat=yes`))).status).toBe(400);
+    } finally {
+      await stopServer(srv);
+    }
   });
 });

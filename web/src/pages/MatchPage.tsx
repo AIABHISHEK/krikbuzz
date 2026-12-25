@@ -4,6 +4,7 @@ import { Link, useParams } from "react-router";
 import type { BallMessage } from "../api/types";
 import { useAuth } from "../auth/context";
 import { BallFeed } from "../components/match/BallFeed";
+import { ChatPanel } from "../components/match/ChatPanel";
 import { Leaderboard } from "../components/match/Leaderboard";
 import { OverStrip } from "../components/match/OverStrip";
 import { PredictCard } from "../components/match/PredictCard";
@@ -13,15 +14,17 @@ import { EmptyState, ErrorBanner, SkeletonRows } from "../components/Status";
 import { Tabs } from "../components/Tabs";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
 import { feedRows } from "../live/feed";
+import { useChat } from "../live/useChat";
 import { useLeaderboard } from "../live/useLeaderboard";
 import { useLiveMatch } from "../live/useLiveMatch";
 import { usePredictions } from "../live/usePredictions";
 
-type TabId = "live" | "scorecard" | "leaderboard";
+type TabId = "live" | "scorecard" | "leaderboard" | "chat";
 const TABS = [
   { id: "live", label: "Live" },
   { id: "scorecard", label: "Scorecard" },
   { id: "leaderboard", label: "Leaderboard" },
+  { id: "chat", label: "Chat" },
 ] as const;
 
 /** Changes whenever an over (or an innings) ends: the moment the leaderboard changes. */
@@ -42,8 +45,10 @@ function overSummary(balls: readonly BallMessage[], scorecard: Scorecard): strin
 
 export function MatchPage() {
   const { id = "" } = useParams();
-  const live = useLiveMatch(id);
   const [tab, setTab] = useState<TabId>("live");
+  const chat = useChat(id, tab === "chat");
+  // Chat rides the same socket; after a drop, chat catches up by id (balls catch up by seq).
+  const live = useLiveMatch(id, { onChat: chat.receive, onReconnected: () => void chat.catchUp() });
   const { state: auth } = useAuth();
   const signedIn = auth.status === "signedIn";
   const predictions = usePredictions(id, live.gameNo, signedIn);
@@ -107,6 +112,7 @@ export function MatchPage() {
                 {board.data && <Leaderboard data={board.data} />}
               </>
             )}
+            {tab === "chat" && <ChatPanel chat={chat} userId={auth.status === "signedIn" ? auth.user.id : null} />}
           </div>
         </>
       )}

@@ -151,3 +151,15 @@ body {
 .match .kb-predict {
   border-bottom: 1px solid var(--line);
 }
+/* Chat: tall enough that the composer reaches the bottom of the screen even with few
+   messages, and sticky so it stays there while the page scrolls. */
+.chat {
+  display: flex;
+  flex-direction: column;
+  min-height: 60dvh;
+}
+.chat .kb-composer {
+  position: sticky;
+  bottom: 0;
+  margin-top: auto;
+}

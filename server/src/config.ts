@@ -36,6 +36,17 @@ export const config = {
     // Ping interval; a client that misses one ping is dropped.
     heartbeatMs: intFromEnv("WS_HEARTBEAT_MS", 30000),
   },
+  gemini: {
+    // Empty means no AI: chat is then moderated by the local word filter alone.
+    apiKey: process.env.GEMINI_API_KEY ?? "",
+    model: process.env.GEMINI_MODEL || "gemini-3.5-flash-lite",
+    timeoutMs: intFromEnv("GEMINI_TIMEOUT_MS", 3000),
+  },
+  chat: {
+    // The brief: 5 messages per 10 seconds per fan.
+    rateLimit: intFromEnv("CHAT_RATE_LIMIT", 5),
+    rateWindowMs: intFromEnv("CHAT_RATE_WINDOW_MS", 10000),
+  },
   simulator: {
     enabled: process.env.SIMULATOR_ENABLED !== "false",
     // The brief requires at least one ball every 3 seconds.
