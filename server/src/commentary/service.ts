@@ -1,4 +1,5 @@
 import type { Ball } from "../scoring/index.js";
+import { AiBudget } from "../ai/budget.js";
 import { factsFor, type BallFacts, type ScoreAfter } from "./facts.js";
 import { checkLine } from "./guard.js";
 import { insertCommentary, type CommentaryMessage, type CommentarySource } from "./repo.js";
@@ -24,29 +25,9 @@ export interface CommentaryOptions {
 }
 
 const LOG_EVERY_MS = 60_000;
-const MINUTE_MS = 60_000;
-/** Without a retry time from Google, a 429 pauses the AI this long. */
-const DEFAULT_QUOTA_PAUSE_MS = 60_000;
-/** A 503 ("high demand") pauses the AI briefly. */
-const OVERLOAD_PAUSE_MS = 10_000;
-
 /** Wickets, boundaries and extras: the balls worth an AI line when calls are scarce. */
 export function isBigBall(facts: BallFacts): boolean {
   return facts.wicket !== null || facts.extras !== null || facts.runs_off_bat === 4 || facts.runs_off_bat === 6;
-}
-
-/**
- * How long to stop calling the AI after an error: a 429 until Google's retry time
- * (Retry-After header, or "retry in 58s" in the message), a 503 briefly. null: no pause.
- */
-export function pauseAfter(err: unknown): number | null {
-  const e = err as { status?: unknown; headers?: { get?: (name: string) => string | null }; message?: unknown };
-  if (e?.status === 503) return OVERLOAD_PAUSE_MS;
-  if (e?.status !== 429) return null;
-  const header = Number(e.headers?.get?.("retry-after"));
-  if (Number.isFinite(header) && header > 0) return header * 1000;
-  const inMessage = /retry in (\d+(?:\.\d+)?)\s*s/i.exec(String(e.message ?? ""));
-  return inMessage ? Math.ceil(Number(inMessage[1]) * 1000) : DEFAULT_QUOTA_PAUSE_MS;
 }
 
 /**
@@ -64,17 +45,14 @@ export class CommentaryService {
   private readonly now: () => number;
   private lastWarnAt = -Infinity;
   private quietFallbacks = 0;
-  private readonly aiPerMinute: number;
-  /** Start times of AI calls in the last minute. */
-  private calls: number[] = [];
-  private pausedUntil = -Infinity;
+  private readonly budget: AiBudget;
 
   constructor(private readonly opts: CommentaryOptions) {
     this.maxInFlight = opts.maxInFlight ?? 2;
-    this.aiPerMinute = opts.aiPerMinute ?? 8;
     this.store = opts.store ?? insertCommentary;
     this.log = opts.log ?? ((m) => console.warn(m));
     this.now = opts.now ?? Date.now;
+    this.budget = new AiBudget(opts.aiPerMinute ?? 6, this.now);
   }
 
   /** Call after the ball is committed and broadcast. Returns at once. */
@@ -106,8 +84,7 @@ export class CommentaryService {
       if (checked.ok) return { text: checked.line, source: "ai" };
       this.warn(`AI line rejected (${checked.reason})`);
     } catch (err) {
-      const pause = pauseAfter(err);
-      if (pause !== null) this.pausedUntil = Math.max(this.pausedUntil, this.now() + pause);
+      const pause = this.budget.failed(err);
       this.warn(`AI unavailable (${(err as Error).message})${pause !== null ? `, paused for ${Math.round(pause / 1000)} s` : ""}`);
     } finally {
       this.inFlight -= 1;
@@ -117,13 +94,7 @@ export class CommentaryService {
 
   /** Counts one AI call against the minute's budget, if the ball may have one now. */
   private takeCall(big: boolean): boolean {
-    const now = this.now();
-    if (now < this.pausedUntil) return false;
-    this.calls = this.calls.filter((t) => now - t < MINUTE_MS);
-    const limit = big ? this.aiPerMinute : Math.floor(this.aiPerMinute / 2);
-    if (this.calls.length >= limit) return false;
-    this.calls.push(now);
-    return true;
+    return this.budget.take(big ? this.budget.perMinute : Math.floor(this.budget.perMinute / 2));
   }
 
   /** At most one warning a minute: a quota or outage would otherwise log every ball. */

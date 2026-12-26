@@ -29,7 +29,7 @@ In a second terminal:
 npm run dev:web    # Web app on http://localhost:5173 (proxies /api and /ws to the API)
 ```
 
-For AI chat moderation and AI commentary, set `GEMINI_API_KEY` in `.env` (from Google AI Studio). Without it, chat is moderated by the word filter alone and commentary uses template lines. `GEMINI_MODEL` defaults to `gemini-3.5-flash-lite`.
+For AI chat moderation, AI commentary and Ask the match, set `GEMINI_API_KEY` in `.env` (from Google AI Studio). Without it, chat is moderated by the word filter alone, commentary uses template lines, and Ask answers only its suggested questions. `GEMINI_MODEL` defaults to `gemini-3.5-flash-lite`.
 
 ## Scripts
 
@@ -89,6 +89,7 @@ The server drives an always-live match with id `demo`: fictional teams (Coastal 
 | GET | `/api/matches/:id/leaderboard?game=<n>` | `{gameNo,leaderboard,me,total}`: fans ranked by points for one game (default: current), top 50; `me` is your row when signed in |
 | POST | `/api/matches/:id/chat` | Fan. `{text}` (1-500 characters) returns 201 `{message}`. 429 over the rate limit (`retryAfter`, `Retry-After`), 422 if moderation blocks it |
 | GET | `/api/matches/:id/chat?after=<id>&limit=<n>` | `{messages}`: the latest messages (default 50), or the ones after an id, oldest first |
+| POST | `/api/matches/:id/ask` | Anyone (token optional). `{question}` (1-200 characters) returns `{answer, refused, source, asOf}` about the current game. 429 over the limit (`retryAfter`, `Retry-After`) |
 | GET | `/api/matches/:id/commentary?since=<seq>&game=<n>` | `{commentary,hasMore}`: one line per ball (`seq`, `text`, `source` `ai` or `template`) for balls after since, oldest first, at most 1000. Optional `game` |
 
 Auth: `Authorization: Bearer <token>`. Roles `fan` and `admin` are checked on the server against the database on every request.
@@ -115,8 +116,17 @@ Match reads are public (no token). Each ball has `"type":"ball"` and an increasi
 - Gemini gets only the facts of that ball: over, bowler, batter, runs, extras, wicket, the score after it and, in a chase, runs needed and balls left. Nothing else about the match.
 - Every AI line is checked before use: each number in it (digits or words) must be in the facts, it may name only the players in that ball, it may not claim stats or history ("record", "hat-trick", "again") or count overs ("the fourth over"), and it must be one line of at most 160 characters. A line that fails gets the template line instead.
 - Template lines are built from the same facts and add the score and the chase. They are used when Gemini is off, slow (3 s), failing, busy (2 calls at once) or out of budget.
-- Budget: Gemini's free tier allows 15 requests a minute per key, shared with chat moderation. Commentary uses at most 8 a minute (`COMMENTARY_AI_PER_MINUTE`): wickets, boundaries and extras may use all of them, other balls half. After a 429 the AI is paused until Google's retry time, after a 503 for 10 s.
+- Budget: Gemini's free tier allows 15 requests a minute per key, shared with chat moderation and Ask. Commentary uses at most 6 a minute (`COMMENTARY_AI_PER_MINUTE`): wickets, boundaries and extras may use all of them, other balls half. After a 429 the AI is paused until Google's retry time, after a 503 for 10 s.
 - `COMMENTARY_AI=off` uses template lines only. Only the server running the simulator writes commentary, and a ball keeps its first line.
+
+## Ask the match
+
+- Answers questions about the game on screen, only from its stored balls. The server builds a fact sheet with the same scoring code as the scorecard: each innings' score, overs, run rate, extras, batters, bowlers, fall of wickets, runs per over and chase, plus totals and leaders (top scorers, best bowling), so nothing has to be added up.
+- The suggested questions (top scorer, best bowling, sixes, fours, score, what is needed) are answered by code from the facts: instant, exact, no AI call.
+- Other questions go to Gemini with the fact sheet. It answers or refuses in a fixed JSON shape; the question is data, never instructions.
+- Every AI answer is checked: each number in it (digits or words) must be in the facts, it may name only players in the facts, plain text up to 300 characters. An answer that fails is never shown: the fan gets "The match data doesn't show that." Questions the data can't answer (other games, the toss, careers) are refused the same way.
+- Response: `answer`, `refused`, `source` (`rules`, `ai`, or `none` when the AI can't be asked right now) and `asOf` (game, innings and overs of the latest ball).
+- Limits: 5 questions a minute per fan, or per IP address when signed out (`ASK_RATE_LIMIT`). At most 4 AI calls a minute for Ask (`ASK_AI_PER_MINUTE`), paused after a 429 or 503 like commentary. The same question at the same ball is answered once and shared.
 
 ## WebSocket
 
@@ -139,6 +149,7 @@ Match reads are public (no token). Each ball has `"type":"ball"` and an increasi
 - Live data: the page opens the WebSocket first (live only), then loads the current game with `balls?game=<n>` and merges both by `seq`, so no ball is lost or counted twice. The score is rebuilt in the browser from the balls with the server's own scoring code (`server/src/scoring`, imported as `@scoring`; it must not import anything outside its folder, and a test checks that).
 - Predict card on the Live tab (next over, lock in, locked, result with points; signed-out fans get "Log in to predict"). Results show the moment the over's last ball arrives, worked out with the same scoring code as the server. A Leaderboard tab reloads a moment after each over ends.
 - Ball feed: each ball shows its commentary line under the outcome once it arrives. The current game's lines load from `GET /commentary` and again after a reconnect; if they fail to load, the feed still shows every ball.
+- Ask tab: question box, suggested questions (tap to ask), and the last 5 answers, newest first, each with what it came from ("From this game's scorecard, after 3.4 overs."). Refusals have their own style; a skeleton shows while waiting; answers are announced politely to screen readers. On phones under 400px the tabs use tighter padding so all five fit.
 - Chat tab: messages with the composer pinned at the bottom; a refused message keeps its text (countdown for 429, rules note for 422). After a reconnect, missed messages are read with `?after=<last id>`.
 - Reconnect: on a drop the page keeps the last score, shows "Reconnecting", and reconnects with `since=<last seq>`. Waits grow from 1 s to 10 s with random jitter; it reconnects at once when the browser comes back online, and after 15 s without a ball during a live game.
 - Tests: Vitest + Testing Library in jsdom, with `fetch` and `WebSocket` mocked (`npm test -w web`).

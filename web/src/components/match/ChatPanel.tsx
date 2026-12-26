@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation } from "react-router";
 import type { ChatMessage } from "../../api/types";
+import { useCountdown } from "../../hooks/useCountdown";
 import type { useChat } from "../../live/useChat";
 import { ErrorBanner, SkeletonRows } from "../Status";
 
@@ -22,17 +23,6 @@ function Message({ message, mine }: { message: ChatMessage; mine: boolean }) {
       <p>{message.text}</p>
     </li>
   );
-}
-
-/** Seconds left until `until`, ticking once a second; 0 when it has passed. */
-function useCountdown(until: number | null, now: () => number) {
-  const [, tick] = useState(0);
-  useEffect(() => {
-    if (until === null) return;
-    const timer = setInterval(() => tick((n) => n + 1), 1000);
-    return () => clearInterval(timer);
-  }, [until]);
-  return until === null ? 0 : Math.max(0, Math.ceil((until - now()) / 1000));
 }
 
 /** Fan chat with the composer pinned at the bottom (design system: Chat). */

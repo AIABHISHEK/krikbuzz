@@ -163,3 +163,23 @@ body {
   bottom: 0;
   margin-top: auto;
 }
+/* Ask the match */
+.kb-ask__form {
+  display: grid;
+  gap: var(--space-2);
+}
+.kb-ask__answers {
+  display: grid;
+  gap: var(--space-3);
+}
+.kb-suggestion:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+/* Five match tabs fit a 360px phone with tighter padding; narrower screens scroll the
+   bar, and the selected tab is scrolled into view. */
+@media (max-width: 400px) {
+  .kb-tab {
+    padding: 0 var(--space-2);
+  }
+}

@@ -1,4 +1,4 @@
-import { useRef, type KeyboardEvent } from "react";
+import { useEffect, useRef, type KeyboardEvent } from "react";
 
 export interface Tab<Id extends string> {
   id: Id;
@@ -20,6 +20,11 @@ export function Tabs<Id extends string>({
   idPrefix: string;
 }) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
+  // On a narrow screen the bar scrolls: keep the selected tab in view.
+  const selectedIndex = tabs.findIndex((t) => t.id === selected);
+  useEffect(() => {
+    refs.current[selectedIndex]?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [selectedIndex]);
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     const index = tabs.findIndex((t) => t.id === selected);

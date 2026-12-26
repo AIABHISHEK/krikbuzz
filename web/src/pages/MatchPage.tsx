@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Link, useParams } from "react-router";
 import type { BallMessage } from "../api/types";
 import { useAuth } from "../auth/context";
+import { AskPanel } from "../components/match/AskPanel";
 import { BallFeed } from "../components/match/BallFeed";
 import { ChatPanel } from "../components/match/ChatPanel";
 import { Leaderboard } from "../components/match/Leaderboard";
@@ -14,18 +15,20 @@ import { EmptyState, ErrorBanner, SkeletonRows } from "../components/Status";
 import { Tabs } from "../components/Tabs";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
 import { feedRows } from "../live/feed";
+import { useAsk } from "../live/useAsk";
 import { useChat } from "../live/useChat";
 import { useCommentary } from "../live/useCommentary";
 import { useLeaderboard } from "../live/useLeaderboard";
 import { useLiveMatch } from "../live/useLiveMatch";
 import { usePredictions } from "../live/usePredictions";
 
-type TabId = "live" | "scorecard" | "leaderboard" | "chat";
+type TabId = "live" | "scorecard" | "leaderboard" | "chat" | "ask";
 const TABS = [
   { id: "live", label: "Live" },
   { id: "scorecard", label: "Scorecard" },
   { id: "leaderboard", label: "Leaderboard" },
   { id: "chat", label: "Chat" },
+  { id: "ask", label: "Ask" },
 ] as const;
 
 /** Changes whenever an over (or an innings) ends: the moment the leaderboard changes. */
@@ -48,6 +51,8 @@ export function MatchPage() {
   const { id = "" } = useParams();
   const [tab, setTab] = useState<TabId>("live");
   const chat = useChat(id, tab === "chat");
+  // Kept while switching tabs, so answers are still there when the fan comes back.
+  const ask = useAsk(id);
   // Chat and commentary ride the same socket; after a drop they reload what was missed
   // (balls catch up by seq on their own). The callbacks run after render, once
   // `commentary` below exists.
@@ -123,6 +128,7 @@ export function MatchPage() {
                 {board.data && <Leaderboard data={board.data} />}
               </>
             )}
+            {tab === "ask" && <AskPanel ask={ask} />}
             {tab === "chat" && <ChatPanel chat={chat} userId={auth.status === "signedIn" ? auth.user.id : null} />}
           </div>
         </>

@@ -56,6 +56,17 @@ export interface CommentaryResponse {
   hasMore: boolean;
 }
 
+/** POST /api/matches/:id/ask. */
+export interface AskResponse {
+  answer: string;
+  /** The data can't answer this (or the AI can't be asked right now). */
+  refused: boolean;
+  /** "rules": answered by code; "ai": by the AI, checked against the data; "none": not answered. */
+  source: "rules" | "ai" | "none";
+  /** The data the answer is from: the game, and the innings and overs of its latest ball. */
+  asOf: { game: number; innings: 1 | 2 | null; overs: string | null };
+}
+
 export interface ScorecardResponse {
   match: Match;
   gameNo: number;

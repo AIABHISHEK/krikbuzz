@@ -51,8 +51,14 @@ export const config = {
     // "off": template lines only, no Gemini calls (also the case without GEMINI_API_KEY).
     ai: process.env.COMMENTARY_AI !== "off",
     maxInFlight: intFromEnv("COMMENTARY_MAX_IN_FLIGHT", 2),
-    // Gemini's free tier allows 15 requests a minute per key, shared with chat moderation.
-    aiPerMinute: intFromEnv("COMMENTARY_AI_PER_MINUTE", 8),
+    // Gemini's free tier allows 15 requests a minute per key, shared with chat moderation and Ask.
+    aiPerMinute: intFromEnv("COMMENTARY_AI_PER_MINUTE", 6),
+  },
+  ask: {
+    // Questions per fan (or per IP address when signed out).
+    rateLimit: intFromEnv("ASK_RATE_LIMIT", 5),
+    rateWindowMs: intFromEnv("ASK_RATE_WINDOW_MS", 60000),
+    aiPerMinute: intFromEnv("ASK_AI_PER_MINUTE", 4),
   },
   simulator: {
     enabled: process.env.SIMULATOR_ENABLED !== "false",

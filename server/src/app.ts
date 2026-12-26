@@ -1,4 +1,7 @@
 import express, { type ErrorRequestHandler, type Express } from "express";
+import { GeminiAnswerer } from "./ask/answerer.js";
+import { askRouter, type AskDeps } from "./ask/routes.js";
+import { AskService } from "./ask/service.js";
 import { authRouter } from "./auth/routes.js";
 import { createModerator } from "./chat/moderation.js";
 import { MemoryRateLimiter } from "./chat/rateLimit.js";
@@ -9,9 +12,11 @@ import { matchesRouter } from "./matches/routes.js";
 import { HttpError } from "./http/errors.js";
 import { predictionsRouter } from "./predictions/routes.js";
 import { InMemoryChatBus } from "./realtime/chatBus.js";
+import { DEMO_TEAMS } from "./simulator/teams.js";
 
 export interface AppDeps {
   chat?: Partial<ChatDeps>;
+  ask?: Partial<AskDeps>;
 }
 
 function chatDeps(given: Partial<ChatDeps> = {}): ChatDeps {
@@ -21,6 +26,25 @@ function chatDeps(given: Partial<ChatDeps> = {}): ChatDeps {
     limiter: given.limiter ?? new MemoryRateLimiter(rateLimit, rateWindowMs),
     bus: given.bus ?? new InMemoryChatBus(),
     limitText: given.limitText ?? `${rateLimit} messages every ${rateWindowMs / 1000} seconds`,
+  };
+}
+
+function askDeps(given: Partial<AskDeps> = {}): AskDeps {
+  const { rateLimit, rateWindowMs, aiPerMinute } = config.ask;
+  const { apiKey, model, timeoutMs } = config.gemini;
+  const minutes = rateWindowMs / 60_000;
+  return {
+    service:
+      given.service ??
+      new AskService({
+        answerer: apiKey ? new GeminiAnswerer(apiKey, model, timeoutMs) : null,
+        roster: DEMO_TEAMS.flatMap((team) => team.players),
+        aiPerMinute,
+      }),
+    limiter: given.limiter ?? new MemoryRateLimiter(rateLimit, rateWindowMs),
+    limitText:
+      given.limitText ??
+      `${rateLimit} ${rateLimit === 1 ? "question" : "questions"} ${minutes === 1 ? "a minute" : `every ${rateWindowMs / 1000} seconds`}`,
   };
 }
 
@@ -39,6 +63,7 @@ export function createApp(deps: AppDeps = {}): Express {
   app.use("/api/matches/:id", predictionsRouter);
   app.use("/api/matches/:id", chatRouter(chatDeps(deps.chat)));
   app.use("/api/matches/:id", commentaryRouter);
+  app.use("/api/matches/:id", askRouter(askDeps(deps.ask)));
 
   // Unknown routes get a JSON 404 instead of Express's HTML page.
   app.use((_req, res) => {
