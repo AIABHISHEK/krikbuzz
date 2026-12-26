@@ -68,6 +68,11 @@ export class MatchSimulator extends EventEmitter<SimulatorEvents> {
     };
   }
 
+  /** The game in progress, or null before this instance leads. */
+  get game(): Readonly<GameState> | null {
+    return this.lockClient ? this.state : null;
+  }
+
   /**
    * Keeps trying to become leader until it succeeds or stop() is called.
    * `initialDelayMs` delays the first attempt (used after losing the lock).
@@ -152,8 +157,11 @@ export class MatchSimulator extends EventEmitter<SimulatorEvents> {
     this.schedule(this.opts.intervalMs);
   }
 
+  /** Changes the time between balls. A ball already waiting is rescheduled at the new speed. */
   setSpeed(intervalMs: number): void {
     this.opts.intervalMs = Math.max(MIN_INTERVAL_MS, Math.round(intervalMs));
+    // Only a waiting timer is moved; a ball being written schedules the next one itself.
+    if (this.running && this.timer && !this.state?.gameOver) this.schedule(this.opts.intervalMs);
   }
 
   /** Abandons the current game and starts a new one now. */

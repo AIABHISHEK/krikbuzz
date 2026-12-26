@@ -67,5 +67,7 @@ export const config = {
     demoOvers: intFromEnv("DEMO_OVERS", 5),
     // Kept under 3 s too, so the "a ball at least every 3 s" rule holds across games.
     gapBetweenGamesMs: intFromEnv("SIM_GAP_MS", 2000),
+    // An admin pause ends on its own after this long, so the demo never stays stopped.
+    autoResumeMs: intFromEnv("SIM_AUTO_RESUME_MS", 5 * 60_000),
   },
 } as const;

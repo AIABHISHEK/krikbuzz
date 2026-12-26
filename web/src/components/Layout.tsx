@@ -15,6 +15,11 @@ function AccountActions() {
   }
   return (
     <div className="kb-appbar__user">
+      {state.user.role === "admin" && (
+        <Link className="kb-button kb-button--quiet" to="/admin">
+          Admin
+        </Link>
+      )}
       <span>{state.user.name}</span>
       <button className="kb-button kb-button--quiet" type="button" onClick={logout}>
         Log out

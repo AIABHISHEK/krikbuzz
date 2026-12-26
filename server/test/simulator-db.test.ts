@@ -180,9 +180,13 @@ describe("MatchSimulator (database)", () => {
     follower.run(); // keeps retrying for the lock
 
     // Kill the leader's lock session from outside, as a dropped connection would.
+    // Only this match's lock: other test files run simulators at the same time.
+    // A one-key advisory lock stores the key's low 32 bits in objid.
     const { rows } = await pool.query<{ pid: number }>(
       `SELECT l.pid FROM pg_locks l JOIN pg_database d ON d.oid = l.database
-       WHERE l.locktype = 'advisory' AND l.granted AND d.datname = current_database()`,
+       WHERE l.locktype = 'advisory' AND l.granted AND d.datname = current_database()
+         AND l.objid = (hashtext($1)::bigint & 4294967295)::oid`,
+      [`krikbuzz:simulator:${matchId}`],
     );
     expect(rows).toHaveLength(1);
     await pool.query("SELECT pg_terminate_backend($1)", [rows[0]!.pid]);

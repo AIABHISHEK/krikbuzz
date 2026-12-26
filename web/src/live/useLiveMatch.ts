@@ -1,7 +1,14 @@
 import { buildScorecard, type Scorecard } from "@scoring";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { ApiError, apiFetch, NETWORK_ERROR_MESSAGE } from "../api/client";
-import type { BallMessage, BallsResponse, ChatMessage, CommentaryMessage, ScorecardResponse } from "../api/types";
+import type {
+  BallMessage,
+  BallsResponse,
+  ChatMessage,
+  CommentaryMessage,
+  ScorecardResponse,
+  SimulatorNotice,
+} from "../api/types";
 import { initialLiveState, liveReducer } from "./state";
 
 export interface LiveOptions {
@@ -25,9 +32,10 @@ function wsUrl(matchId: string, since: number | null): string {
   const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
   const query = new URLSearchParams({ matchId });
   if (since !== null) query.set("since", String(since));
-  // One socket for balls, chat and commentary; without these the server sends balls only.
+  // One socket for balls, chat, commentary and simulator notices; without these the server sends balls only.
   query.set("chat", "1");
   query.set("commentary", "1");
+  query.set("simulator", "1");
   return `${protocol}//${window.location.host}/ws?${query}`;
 }
 
@@ -46,6 +54,8 @@ export function useLiveMatch(matchId: string, options: LiveOptions = {}) {
   const [state, dispatch] = useReducer(liveReducer, initialLiveState);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [loadError, setLoadError] = useState<{ attempt: number; error: ApiError } | null>(null);
+  // Paused by an admin, from the server's simulator notices.
+  const [simulator, setSimulator] = useState<SimulatorNotice | null>(null);
 
   const scorecard: Scorecard | null = useMemo(
     () => (state.match ? buildScorecard(state.balls, { oversPerInnings: state.match.oversPerInnings }) : null),
@@ -57,10 +67,11 @@ export function useLiveMatch(matchId: string, options: LiveOptions = {}) {
   const notFound = error?.status === 404;
 
   // The socket's callbacks read the latest values through refs, so it is not reopened per ball.
-  const live = useRef({ lastSeq: 0, loaded: false, gameInProgress: false });
+  const paused = simulator?.paused ?? false;
+  const live = useRef({ lastSeq: 0, loaded: false, gameInProgress: false, paused: false });
   useEffect(() => {
-    live.current = { lastSeq: state.lastSeq, loaded: state.gameNo !== null, gameInProgress };
-  }, [state.lastSeq, state.gameNo, gameInProgress]);
+    live.current = { lastSeq: state.lastSeq, loaded: state.gameNo !== null, gameInProgress, paused };
+  }, [state.lastSeq, state.gameNo, gameInProgress, paused]);
 
   // WebSocket: opened first (live only), so nothing falls between the REST load and the stream.
   useEffect(() => {
@@ -81,7 +92,8 @@ export function useLiveMatch(matchId: string, options: LiveOptions = {}) {
     const armStale = () => {
       clearTimeout(staleTimer);
       staleTimer = setTimeout(() => {
-        if (live.current.gameInProgress) drop();
+        // A paused game is quiet on purpose: no reason to reconnect.
+        if (live.current.gameInProgress && !live.current.paused) drop();
         else armStale();
       }, opts().staleMs);
     };
@@ -138,6 +150,12 @@ export function useLiveMatch(matchId: string, options: LiveOptions = {}) {
         }
         if (type === "commentary") {
           optionsRef.current.onCommentary?.(message as CommentaryMessage);
+          return;
+        }
+        if (type === "simulator") {
+          const notice = message as SimulatorNotice;
+          live.current.paused = notice.paused;
+          setSimulator(notice);
           return;
         }
         if (type !== "ball") return;
@@ -219,6 +237,8 @@ export function useLiveMatch(matchId: string, options: LiveOptions = {}) {
     balls: state.balls,
     scorecard,
     connection: state.connection,
+    /** Set while an admin has paused the match, with when it resumes on its own. */
+    pause: simulator?.paused ? { resumesAt: simulator.resumesAt } : null,
     /** The match or the stored balls of the game on screen are still loading. */
     loading: state.gameNo === null || state.loadGame !== null,
     error,

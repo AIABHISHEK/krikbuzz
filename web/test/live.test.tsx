@@ -29,7 +29,7 @@ describe("useLiveMatch", () => {
     const { result } = renderHook(() => useLiveMatch("demo", fast));
 
     expect(FakeWebSocket.instances).toHaveLength(1);
-    expect(FakeWebSocket.latest().url).toBe("ws://localhost:3000/ws?matchId=demo&chat=1&commentary=1");
+    expect(FakeWebSocket.latest().url).toBe("ws://localhost:3000/ws?matchId=demo&chat=1&commentary=1&simulator=1");
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(result.current.scorecard?.innings[0]).toMatchObject({ runs: 5, overs: "0.3" });
   });
@@ -168,6 +168,27 @@ describe("useLiveMatch", () => {
       window.dispatchEvent(new Event("online"));
     });
     expect(FakeWebSocket.instances).toHaveLength(2);
+  });
+
+  it("keeps a quiet socket open while an admin has paused the game", async () => {
+    mockApi({
+      "GET /api/matches/demo/scorecard": () => scorecardReply(),
+      "GET /api/matches/demo/balls?game=3&since=0": () => ballsReply(makeBalls([1], { game: 3 })),
+    });
+    const { result } = renderHook(() => useLiveMatch("demo", fast));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    const ws = FakeWebSocket.latest();
+    act(() => ws.open());
+    const resumesAt = "2026-12-26T10:05:00.000Z";
+    act(() => ws.emit({ type: "simulator", matchId: "demo", paused: true, resumesAt, intervalMs: 2000 }));
+    expect(result.current.pause).toEqual({ resumesAt });
+    await new Promise((resolve) => setTimeout(resolve, 400)); // well past staleMs
+    expect(FakeWebSocket.instances).toHaveLength(1);
+
+    act(() => ws.emit({ type: "simulator", matchId: "demo", paused: false, resumesAt: null, intervalMs: 2000 }));
+    expect(result.current.pause).toBeNull();
+    // Playing again: silence means a dead socket once more.
+    await waitFor(() => expect(FakeWebSocket.instances).toHaveLength(2), { timeout: 1000 });
   });
 
   it("drops a silent socket during a live game and reconnects", async () => {

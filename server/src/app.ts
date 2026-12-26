@@ -12,11 +12,14 @@ import { matchesRouter } from "./matches/routes.js";
 import { HttpError } from "./http/errors.js";
 import { predictionsRouter } from "./predictions/routes.js";
 import { InMemoryChatBus } from "./realtime/chatBus.js";
+import { simulatorRouter, type SimulatorDeps } from "./simulator/routes.js";
 import { DEMO_TEAMS } from "./simulator/teams.js";
 
 export interface AppDeps {
   chat?: Partial<ChatDeps>;
   ask?: Partial<AskDeps>;
+  /** Without it, no match has a simulator on this server (POST /simulate answers 404). */
+  simulator?: SimulatorDeps;
 }
 
 function chatDeps(given: Partial<ChatDeps> = {}): ChatDeps {
@@ -64,6 +67,7 @@ export function createApp(deps: AppDeps = {}): Express {
   app.use("/api/matches/:id", chatRouter(chatDeps(deps.chat)));
   app.use("/api/matches/:id", commentaryRouter);
   app.use("/api/matches/:id", askRouter(askDeps(deps.ask)));
+  app.use("/api/matches/:id", simulatorRouter(deps.simulator ?? { controlFor: () => null }));
 
   // Unknown routes get a JSON 404 instead of Express's HTML page.
   app.use((_req, res) => {

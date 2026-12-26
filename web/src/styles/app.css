@@ -183,3 +183,74 @@ body {
     padding: 0 var(--space-2);
   }
 }
+
+/* Admin page: simulator controls. */
+.kb-admin {
+  display: grid;
+  gap: var(--space-4);
+  margin-top: var(--space-4);
+}
+.kb-admin__status {
+  font-size: 16px;
+  line-height: 24px;
+}
+.kb-admin__error {
+  color: var(--ball);
+  font-size: 14px;
+  line-height: 20px;
+}
+.kb-admin__hint {
+  margin-top: calc(-1 * var(--space-2));
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--ink-muted);
+}
+.kb-admin__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.kb-admin__speeds {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--space-2);
+}
+.kb-admin__confirm {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-radius: var(--radius-sm);
+  background: var(--field);
+}
+/* Same selected look as the prediction buckets. */
+.kb-speed {
+  display: grid;
+  gap: 2px;
+  min-height: 56px;
+  padding: var(--space-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--paper);
+  color: var(--ink);
+  text-align: center;
+  cursor: pointer;
+}
+.kb-speed:hover {
+  background: var(--field);
+}
+.kb-speed[aria-checked="true"] {
+  border: 2px solid var(--pitch);
+  background: var(--pitch-tint);
+  color: var(--pitch);
+}
+.kb-speed:disabled {
+  cursor: not-allowed;
+  color: var(--ink-muted);
+}
+.kb-speed__label {
+  font-weight: 700;
+}
+.kb-speed__detail {
+  font-size: 13px;
+  line-height: 18px;
+}

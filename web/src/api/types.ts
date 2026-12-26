@@ -116,3 +116,34 @@ export interface ChatMessage {
   text: string;
   createdAt: string;
 }
+
+/** GET or POST /api/matches/:id/simulate (admins only). */
+export interface SimulatorStatus {
+  matchId: string;
+  /** False when another server runs this match's simulator. */
+  leader: boolean;
+  paused: boolean;
+  /** When a pause ends on its own (ISO time), null when not paused. */
+  resumesAt: string | null;
+  intervalMs: number;
+  gameNo: number;
+  innings: 1 | 2 | null;
+  score: string | null;
+  overs: string | null;
+  gameOver: boolean;
+}
+
+export type SimulatorCommand =
+  | { action: "pause" }
+  | { action: "resume" }
+  | { action: "restart" }
+  | { action: "speed"; intervalMs: number };
+
+/** Sent over the WebSocket (with simulator=1) on connect and whenever an admin changes the simulator. */
+export interface SimulatorNotice {
+  type: "simulator";
+  matchId: string;
+  paused: boolean;
+  resumesAt: string | null;
+  intervalMs: number;
+}

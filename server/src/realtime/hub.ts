@@ -8,6 +8,8 @@ import { findMatch } from "../matches/repo.js";
 import type { BallBus } from "./bus.js";
 import type { ChatBus } from "./chatBus.js";
 import type { CommentaryBus } from "./commentaryBus.js";
+import type { SimulatorNotice } from "../simulator/control.js";
+import type { SimulatorBus } from "./simulatorBus.js";
 
 export const WS_PATH = "/ws";
 
@@ -20,6 +22,10 @@ export interface HubOptions {
   chatBus?: ChatBus;
   /** Commentary lines, sent only to clients that connect with `commentary=1`. */
   commentaryBus?: CommentaryBus;
+  /** Simulator notices (paused, resumed, speed), sent only to clients that connect with `simulator=1`. */
+  simulatorBus?: SimulatorBus;
+  /** The current notice for a match, sent to a `simulator=1` client when it connects. */
+  simulatorNotice?: (matchId: string) => SimulatorNotice | null;
 }
 
 const DEFAULT_MAX_BUFFERED_BYTES = 1024 * 1024;
@@ -30,6 +36,7 @@ const connectQuery = z.object({
   // Opt in to chat. Without it a client gets balls only, exactly as before.
   chat: z.enum(["0", "1"]).optional(),
   commentary: z.enum(["0", "1"]).optional(),
+  simulator: z.enum(["0", "1"]).optional(),
 });
 
 interface Client {
@@ -43,6 +50,7 @@ interface Client {
   alive: boolean;
   wantsChat: boolean;
   wantsCommentary: boolean;
+  wantsSimulator: boolean;
 }
 
 interface Room {
@@ -50,6 +58,7 @@ interface Room {
   unsubscribe: () => void;
   unsubscribeChat: () => void;
   unsubscribeCommentary: () => void;
+  unsubscribeSimulator: () => void;
 }
 
 export interface Hub {
@@ -94,11 +103,16 @@ export function attachHub(server: Server, bus: BallBus, options: HubOptions): Hu
     const since = query.since ?? (await latestSeq(match.id));
     if (socket.destroyed) return;
 
-    const wants = { chat: query.chat === "1", commentary: query.commentary === "1" };
+    const wants = { chat: query.chat === "1", commentary: query.commentary === "1", simulator: query.simulator === "1" };
     wss.handleUpgrade(req, socket, head, (ws) => onConnection(ws, match.id, since, wants));
   }
 
-  function onConnection(ws: WebSocket, matchId: string, since: number, wants: { chat: boolean; commentary: boolean }) {
+  function onConnection(
+    ws: WebSocket,
+    matchId: string,
+    since: number,
+    wants: { chat: boolean; commentary: boolean; simulator: boolean },
+  ) {
     const client: Client = {
       ws,
       matchId,
@@ -108,9 +122,13 @@ export function attachHub(server: Server, bus: BallBus, options: HubOptions): Hu
       alive: true,
       wantsChat: wants.chat,
       wantsCommentary: wants.commentary,
+      wantsSimulator: wants.simulator,
     };
     clients.add(client);
     join(client);
+    // A fan who joins during a pause learns of it at once.
+    const notice = client.wantsSimulator ? options.simulatorNotice?.(matchId) : null;
+    if (notice) sendRaw(client, JSON.stringify(notice));
 
     ws.on("pong", () => {
       client.alive = true;
@@ -129,7 +147,13 @@ export function attachHub(server: Server, bus: BallBus, options: HubOptions): Hu
     }
     // Add the client before subscribing, so a ball delivered during subscribe is not missed.
     const members = new Set<Client>([client]);
-    room = { clients: members, unsubscribe: () => {}, unsubscribeChat: () => {}, unsubscribeCommentary: () => {} };
+    room = {
+      clients: members,
+      unsubscribe: () => {},
+      unsubscribeChat: () => {},
+      unsubscribeCommentary: () => {},
+      unsubscribeSimulator: () => {},
+    };
     rooms.set(client.matchId, room);
     room.unsubscribe = bus.subscribe(client.matchId, (ball) => {
       // Serialised once per ball, shared by every client of the match.
@@ -150,6 +174,12 @@ export function attachHub(server: Server, bus: BallBus, options: HubOptions): Hu
         for (const member of members) if (member.wantsCommentary) sendRaw(member, json);
       });
     }
+    if (options.simulatorBus) {
+      room.unsubscribeSimulator = options.simulatorBus.subscribe(client.matchId, (notice) => {
+        const json = JSON.stringify(notice);
+        for (const member of members) if (member.wantsSimulator) sendRaw(member, json);
+      });
+    }
   }
 
   function leave(client: Client) {
@@ -161,6 +191,7 @@ export function attachHub(server: Server, bus: BallBus, options: HubOptions): Hu
       room.unsubscribe();
       room.unsubscribeChat();
       room.unsubscribeCommentary();
+      room.unsubscribeSimulator();
       rooms.delete(client.matchId);
     }
   }

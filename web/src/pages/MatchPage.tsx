@@ -15,6 +15,7 @@ import { EmptyState, ErrorBanner, SkeletonRows } from "../components/Status";
 import { Tabs } from "../components/Tabs";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
 import { feedRows } from "../live/feed";
+import { clockTime } from "../live/simulator";
 import { useAsk } from "../live/useAsk";
 import { useChat } from "../live/useChat";
 import { useCommentary } from "../live/useCommentary";
@@ -100,6 +101,14 @@ export function MatchPage() {
             <OverStrip balls={balls} scorecard={scorecard} />
             <Tabs tabs={TABS} selected={tab} onSelect={setTab} label="Match sections" idPrefix="match" />
           </div>
+          {live.pause && live.connection !== "reconnecting" && (
+            <div className="kb-banner" role="status">
+              <span>
+                Paused by the match admin.
+                {live.pause.resumesAt && ` Play resumes by ${clockTime(live.pause.resumesAt)}.`}
+              </span>
+            </div>
+          )}
           {live.connection === "reconnecting" && (
             <div className="kb-banner" role="status">
               <span>Reconnecting. You will get every ball you missed.</span>

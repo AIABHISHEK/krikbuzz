@@ -65,6 +65,22 @@ The server drives an always-live match with id `demo`: fictional teams (Coastal 
 - Only one server instance drives the match (Postgres advisory lock); others take over if it stops.
 - Set `SIMULATOR_ENABLED=false` to turn it off.
 
+### Admin controls
+
+`POST /api/matches/demo/simulate` (admins only) with one of:
+
+| Body | Effect |
+|---|---|
+| `{"action":"pause"}` | Stops new balls. The pause ends on its own after 5 minutes (`SIM_AUTO_RESUME_MS`), so the demo never stays stopped |
+| `{"action":"resume"}` | Plays again |
+| `{"action":"speed","intervalMs":500}` | Time between balls, 500 to 3000 ms (never slower than the brief's one ball every 3 s). A ball already waiting moves to the new speed |
+| `{"action":"restart"}` | Ends the current game now and plays a new one, even if paused. Predictions for overs not yet bowled in the old game are never scored |
+
+- Returns the status, the same as `GET /api/matches/demo/simulate`: `{matchId, leader, paused, resumesAt, intervalMs, gameNo, innings, score, overs, gameOver}`.
+- 401 without a token, 403 for a fan, 400 for a bad body, 404 for a match with no simulator, 503 if this server is not the one running the simulator.
+- Fans are told over the WebSocket (`simulator=1`), so the match page shows "Paused by the match admin" instead of looking frozen.
+- Pause and speed live in the running server's memory: after a server restart the match plays at `SIM_INTERVAL_MS` again.
+
 ## Scoring rules
 
 - Overs count legal balls only: wides and no-balls are re-bowled; byes and leg byes count.
@@ -89,6 +105,7 @@ The server drives an always-live match with id `demo`: fictional teams (Coastal 
 | GET | `/api/matches/:id/leaderboard?game=<n>` | `{gameNo,leaderboard,me,total}`: fans ranked by points for one game (default: current), top 50; `me` is your row when signed in |
 | POST | `/api/matches/:id/chat` | Fan. `{text}` (1-500 characters) returns 201 `{message}`. 429 over the rate limit (`retryAfter`, `Retry-After`), 422 if moderation blocks it |
 | GET | `/api/matches/:id/chat?after=<id>&limit=<n>` | `{messages}`: the latest messages (default 50), or the ones after an id, oldest first |
+| GET, POST | `/api/matches/:id/simulate` | Admin only. Simulator status, and pause, resume, speed or restart (see Admin controls) |
 | POST | `/api/matches/:id/ask` | Anyone (token optional). `{question}` (1-200 characters) returns `{answer, refused, source, asOf}` about the current game. 429 over the limit (`retryAfter`, `Retry-After`) |
 | GET | `/api/matches/:id/commentary?since=<seq>&game=<n>` | `{commentary,hasMore}`: one line per ball (`seq`, `text`, `source` `ai` or `template`) for balls after since, oldest first, at most 1000. Optional `game` |
 
@@ -132,17 +149,17 @@ Match reads are public (no token). Each ball has `"type":"ball"` and an increasi
 
 `ws://localhost:4000/ws?matchId=<id>&since=<seq>` (public, no token).
 
-- Every message is one ball: the same JSON as `balls?since`, with `"type":"ball"` and an integer `seq`.
+- Without flags, every message is one ball: the same JSON as `balls?since`, with `"type":"ball"` and an integer `seq`.
 - With `since`, you first get every stored ball after it, then live balls. Without `since`, live balls only.
 - Each seq is sent once, in order. If the server notices a missed ball, it fills the gap from the database before sending the next one.
 - Reconnect with `since=<last seq you received>` to get exactly what you missed.
-- Add `chat=1` to also get chat messages (`"type":"chat"`, no seq), and `commentary=1` to get commentary lines (`"type":"commentary"` with the `seq` of their ball). Without them, a client gets balls only. Commentary is not replayed on connect: read missed lines from `GET /commentary`.
+- Add `chat=1` to also get chat messages (`"type":"chat"`, no seq), and `commentary=1` to get commentary lines (`"type":"commentary"` with the `seq` of their ball). Add `simulator=1` for simulator notices (`"type":"simulator"`, with `paused`, `resumesAt` and `intervalMs`): one on connect, then one each time an admin changes something. Without these flags, a client gets balls only. Commentary is not replayed on connect: read missed lines from `GET /commentary`.
 - An unknown match is refused with HTTP 404, a bad query with 400.
 - The server pings every 30 s (`WS_HEARTBEAT_MS`) and drops clients that do not answer. A client too slow to read (over 1 MB queued) is dropped and can reconnect with its last seq.
 
 ## Web app
 
-- React 19, React Router, Vite. Routes: `/` matches, `/match/:id`, `/login`, `/signup`.
+- React 19, React Router, Vite. Routes: `/` matches, `/match/:id`, `/login`, `/signup`, `/admin`.
 - In development Vite proxies `/api` and `/ws` to `http://localhost:4000` (override with `API_URL`), so the browser talks to one origin.
 - The login token is kept in `localStorage` and sent as `Authorization: Bearer <token>`.
 - Match screen (`/match/:id`): scoreboard, the current over, a ball-by-ball feed (newest first) and a scorecard tab. Screen readers hear one summary per over, not every ball.
@@ -151,5 +168,7 @@ Match reads are public (no token). Each ball has `"type":"ball"` and an increasi
 - Ball feed: each ball shows its commentary line under the outcome once it arrives. The current game's lines load from `GET /commentary` and again after a reconnect; if they fail to load, the feed still shows every ball.
 - Ask tab: question box, suggested questions (tap to ask), and the last 5 answers, newest first, each with what it came from ("From this game's scorecard, after 3.4 overs."). Refusals have their own style; a skeleton shows while waiting; answers are announced politely to screen readers. On phones under 400px the tabs use tighter padding so all five fit.
 - Chat tab: messages with the composer pinned at the bottom; a refused message keeps its text (countdown for 429, rules note for 422). After a reconnect, missed messages are read with `?after=<last id>`.
+- Admin page (`/admin`, linked in the header for admins): what the demo match is doing, Pause/Resume, speed (fast 0.5 s, normal 2 s, slow 3 s) and Restart game, which asks for confirmation on the page. Refreshes every 3 s. Fans get "Admins only"; the server checks the role on every request anyway.
+- Pause banner: while an admin has paused the match, fans see "Paused by the match admin. Play resumes by 10:05." and the page does not treat the quiet socket as dropped.
 - Reconnect: on a drop the page keeps the last score, shows "Reconnecting", and reconnects with `since=<last seq>`. Waits grow from 1 s to 10 s with random jitter; it reconnects at once when the browser comes back online, and after 15 s without a ball during a live game.
 - Tests: Vitest + Testing Library in jsdom, with `fetch` and `WebSocket` mocked (`npm test -w web`).
