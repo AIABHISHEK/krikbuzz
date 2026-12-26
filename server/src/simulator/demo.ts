@@ -13,5 +13,6 @@ export function createDemoSimulator(): MatchSimulator {
     oversPerInnings: config.simulator.demoOvers,
     intervalMs: config.simulator.intervalMs,
     gapBetweenGamesMs: config.simulator.gapBetweenGamesMs,
+    lockRetryMs: config.simulator.lockRetryMs,
   });
 }

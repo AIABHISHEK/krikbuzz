@@ -14,7 +14,7 @@ export interface BallBus {
   subscribe(matchId: string, listener: BallListener): () => void;
 }
 
-/** Single-process bus. Build 16 adds a Redis bus with the same interface for 2+ instances. */
+/** Single-process bus. With Redis, `RedisRelay` takes its place so every server gets every ball. */
 export class InMemoryBallBus implements BallBus {
   private readonly emitter = new EventEmitter().setMaxListeners(0);
 

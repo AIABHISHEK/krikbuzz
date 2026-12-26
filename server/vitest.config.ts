@@ -13,6 +13,8 @@ function testDatabaseUrl(): string {
 
 // Also exposed to test/global-setup.ts, which runs in this process (test.env only reaches workers).
 process.env.TEST_DATABASE_URL = testDatabaseUrl();
+// Redis tests talk to this server with their own key prefix; nothing else in the tests uses Redis.
+const testRedisUrl = process.env.TEST_REDIS_URL || process.env.REDIS_URL || "redis://localhost:6379";
 
 const env = {
   NODE_ENV: "test",
@@ -21,6 +23,9 @@ const env = {
   BCRYPT_ROUNDS: "4",
   // Tests never call Gemini, even when .env has a key.
   GEMINI_API_KEY: "",
+  // The app under test runs as one server (in memory) unless a test wires Redis in itself.
+  REDIS_URL: "",
+  TEST_REDIS_URL: testRedisUrl,
 };
 
 export default defineConfig({

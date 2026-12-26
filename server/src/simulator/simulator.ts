@@ -27,6 +27,8 @@ export interface SimulatorEvents {
   ball: [BallRow, ScoreAfter];
   gameStart: [{ matchId: string; gameNo: number }];
   gameEnd: [{ matchId: string; gameNo: number }];
+  /** This server took the lock and is now driving the match. */
+  lead: [{ matchId: string; gameNo: number }];
 }
 
 export const MIN_INTERVAL_MS = 100;
@@ -113,6 +115,7 @@ export class MatchSimulator extends EventEmitter<SimulatorEvents> {
       await this.releaseLock();
       throw err;
     }
+    this.emit("lead", { matchId: this.opts.matchId, gameNo: this.gameNo });
     return true;
   }
 
@@ -141,7 +144,11 @@ export class MatchSimulator extends EventEmitter<SimulatorEvents> {
       this.schedule(this.opts.gapBetweenGamesMs);
     } else {
       await setMatchStatus(match.id, "live", db);
-      this.schedule(this.opts.intervalMs);
+      // Keep the beat after a takeover: wait only what is left of the interval since the
+      // last stored ball (the old leader may have stopped a second ago, or long ago).
+      const last = balls.at(-1);
+      const sinceLast = last ? Date.now() - new Date(last.created_at).getTime() : 0;
+      this.schedule(Math.min(this.opts.intervalMs, Math.max(0, this.opts.intervalMs - sinceLast)));
     }
     console.log(`Simulator ${match.id}: leading, game ${this.gameNo}, ${balls.length} balls restored`);
   }

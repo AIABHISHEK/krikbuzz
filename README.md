@@ -37,7 +37,9 @@ For AI chat moderation, AI commentary and Ask the match, set `GEMINI_API_KEY` in
 |---|---|
 | `npm run dev` | Start the server with hot reload |
 | `npm run dev:web` | Start the web app with hot reload |
-| `npm test` | Run all server and web tests (server tests need Docker Postgres; they use a separate `<db>_test` database) |
+| `npm run dev:pair` | Start two servers (ports 4000 and 4001) sharing Postgres and Redis |
+| `npm run loadtest -- --url ws://localhost:4000,ws://localhost:4001` | WebSocket load test (see Scaling) |
+| `npm test` | Run all server and web tests (server tests need Docker Postgres and Redis; they use a separate `<db>_test` database and their own Redis key prefix) |
 | `npm run test:unit` | Run pure unit tests only (no Docker needed) |
 | `npm run build` | Build the server to `server/dist` and the web app to `web/dist` |
 | `npm run lint` | Lint the web app (Oxlint) |
@@ -62,7 +64,7 @@ The server drives an always-live match with id `demo`: fictional teams (Coastal 
 - One ball every 2 s (`SIM_INTERVAL_MS`). After a result, the next game starts 2 s later (`SIM_GAP_MS`), forever.
 - Each ball is committed to Postgres with the next `seq` before it is broadcast; `seq` never restarts across games (`game_no` does).
 - A restart resumes the same game from the stored balls.
-- Only one server instance drives the match (Postgres advisory lock); others take over if it stops.
+- Only one server instance drives the match (Postgres advisory lock); the others try to take over every second (`SIM_LOCK_RETRY_MS`). A new leader keeps the beat from the last stored ball, so a takeover leaves a gap of about 2.5 s at most.
 - Set `SIMULATOR_ENABLED=false` to turn it off.
 
 ### Admin controls
@@ -143,7 +145,19 @@ Match reads are public (no token). Each ball has `"type":"ball"` and an increasi
 - Other questions go to Gemini with the fact sheet. It answers or refuses in a fixed JSON shape; the question is data, never instructions.
 - Every AI answer is checked: each number in it (digits or words) must be in the facts, it may name only players in the facts, plain text up to 300 characters. An answer that fails is never shown: the fan gets "The match data doesn't show that." Questions the data can't answer (other games, the toss, careers) are refused the same way.
 - Response: `answer`, `refused`, `source` (`rules`, `ai`, or `none` when the AI can't be asked right now) and `asOf` (game, innings and overs of the latest ball).
-- Limits: 5 questions a minute per fan, or per IP address when signed out (`ASK_RATE_LIMIT`). At most 4 AI calls a minute for Ask (`ASK_AI_PER_MINUTE`), paused after a 429 or 503 like commentary. The same question at the same ball is answered once and shared.
+- Limits: 5 questions a minute per fan, or per IP address when signed out (`ASK_RATE_LIMIT`). At most 4 AI calls a minute for Ask per server, 2 with Redis (`ASK_AI_PER_MINUTE`), paused after a 429 or 503 like commentary. The same question at the same ball is answered once and shared.
+
+## Scaling: two or more servers
+
+With `REDIS_URL` set, any number of servers can run behind a load balancer. Without it, everything stays in one process.
+
+- Balls, chat, commentary and simulator notices go through Redis pub/sub, one channel each (`<prefix>:balls`, `:chat`, `:commentary`, `:simulator`; `REDIS_PREFIX`, default `krikbuzz`). A server sends a message to its own fans at once, then publishes it for the others, and skips its own copy coming back.
+- If Redis drops a ball, fans don't lose it: the hub sees the seq gap on the next ball and reads the missing ones from Postgres first.
+- Chat (5 per 10 s) and Ask (5 a minute) limits are counted in Redis, so they hold across servers. If Redis can't be reached, requests are let through rather than refused.
+- Admin commands that reach a server not running the simulator are passed over Redis to the one that is; no answer in 3 s gives 503. The latest pause notice is kept in Redis, so a fan joining on any server sees it.
+- Each server has its own Gemini budget, so with Redis on, Ask takes 2 calls a minute per server instead of 4 (`ASK_AI_PER_MINUTE`). Commentary runs only on the simulator's server.
+
+Load test: `npm run loadtest -- --url ws://localhost:4000,ws://localhost:4001 --clients 50 --seconds 60` spreads fans across the URLs. Halfway, 10 fans drop for 5 s and come back with `since`. It reports delivery time (receipt minus the ball's `created_at`), the spread between the first and last fan for each ball (needs no clock sync), and missed, repeated or out-of-order balls. It passes when every ball reached every fan once, in order, within 1 s (`--max-ms`), and reconnecting fans got every missed ball before live ones. Locally with two servers: p95 14 ms, max 19 ms.
 
 ## WebSocket
 

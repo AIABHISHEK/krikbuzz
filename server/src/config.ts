@@ -30,6 +30,12 @@ export const config = {
   isProduction,
   databaseUrl: process.env.DATABASE_URL ?? "postgres://krikbuzz:krikbuzz@localhost:5432/krikbuzz",
   jwtSecret: jwtSecret(),
+  redis: {
+    // Empty means one server: balls, chat and limits stay in this process's memory.
+    url: process.env.REDIS_URL ?? "",
+    // Channels and keys start with this, so two apps (or test runs) on one Redis never mix.
+    prefix: process.env.REDIS_PREFIX || "krikbuzz",
+  },
   jwtExpiresIn: process.env.JWT_EXPIRES_IN ?? "7d",
   bcryptRounds: intFromEnv("BCRYPT_ROUNDS", 10),
   ws: {
@@ -58,7 +64,8 @@ export const config = {
     // Questions per fan (or per IP address when signed out).
     rateLimit: intFromEnv("ASK_RATE_LIMIT", 5),
     rateWindowMs: intFromEnv("ASK_RATE_WINDOW_MS", 60000),
-    aiPerMinute: intFromEnv("ASK_AI_PER_MINUTE", 4),
+    // Per server. With Redis there are 2+ servers sharing one Gemini key, so each takes half.
+    aiPerMinute: intFromEnv("ASK_AI_PER_MINUTE", process.env.REDIS_URL ? 2 : 4),
   },
   simulator: {
     enabled: process.env.SIMULATOR_ENABLED !== "false",
@@ -69,5 +76,8 @@ export const config = {
     gapBetweenGamesMs: intFromEnv("SIM_GAP_MS", 2000),
     // An admin pause ends on its own after this long, so the demo never stays stopped.
     autoResumeMs: intFromEnv("SIM_AUTO_RESUME_MS", 5 * 60_000),
+    // How often a server that is not leading tries to take over. With a 2 s ball, a 1 s retry
+    // keeps the longest gap at a failover near 3 s.
+    lockRetryMs: intFromEnv("SIM_LOCK_RETRY_MS", 1000),
   },
 } as const;

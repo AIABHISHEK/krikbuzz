@@ -25,7 +25,7 @@ export interface HubOptions {
   /** Simulator notices (paused, resumed, speed), sent only to clients that connect with `simulator=1`. */
   simulatorBus?: SimulatorBus;
   /** The current notice for a match, sent to a `simulator=1` client when it connects. */
-  simulatorNotice?: (matchId: string) => SimulatorNotice | null;
+  simulatorNotice?: (matchId: string) => SimulatorNotice | null | Promise<SimulatorNotice | null>;
 }
 
 const DEFAULT_MAX_BUFFERED_BYTES = 1024 * 1024;
@@ -104,7 +104,10 @@ export function attachHub(server: Server, bus: BallBus, options: HubOptions): Hu
     if (socket.destroyed) return;
 
     const wants = { chat: query.chat === "1", commentary: query.commentary === "1", simulator: query.simulator === "1" };
-    wss.handleUpgrade(req, socket, head, (ws) => onConnection(ws, match.id, since, wants));
+    // Looked up before the upgrade: it may come from Redis. A failed lookup just means no notice.
+    const notice = wants.simulator ? await Promise.resolve(options.simulatorNotice?.(match.id) ?? null).catch(() => null) : null;
+    if (socket.destroyed) return;
+    wss.handleUpgrade(req, socket, head, (ws) => onConnection(ws, match.id, since, wants, notice));
   }
 
   function onConnection(
@@ -112,6 +115,7 @@ export function attachHub(server: Server, bus: BallBus, options: HubOptions): Hu
     matchId: string,
     since: number,
     wants: { chat: boolean; commentary: boolean; simulator: boolean },
+    notice: SimulatorNotice | null,
   ) {
     const client: Client = {
       ws,
@@ -127,7 +131,6 @@ export function attachHub(server: Server, bus: BallBus, options: HubOptions): Hu
     clients.add(client);
     join(client);
     // A fan who joins during a pause learns of it at once.
-    const notice = client.wantsSimulator ? options.simulatorNotice?.(matchId) : null;
     if (notice) sendRaw(client, JSON.stringify(notice));
 
     ws.on("pong", () => {

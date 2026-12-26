@@ -4,7 +4,7 @@ export interface RateDecision {
   retryAfterMs: number;
 }
 
-/** Counts attempts per key. Build 16 adds a Redis version so the limit holds across servers. */
+/** Counts attempts per key. `RedisRateLimiter` is the version shared by every server. */
 export interface RateLimiter {
   hit(key: string): Promise<RateDecision>;
 }

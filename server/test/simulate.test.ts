@@ -143,3 +143,32 @@ describe("MatchSimulator.setSpeed", () => {
     }
   });
 });
+
+describe("MatchSimulator takeover", () => {
+  it("keeps the beat: a new leader waits only what is left of the interval since the last ball", async () => {
+    const { sim: first, matchId } = await setup(1000);
+    expect(await first.start()).toBe(true);
+    await new Promise<void>((resolve) => first.once("ball", () => resolve()));
+    await first.stop();
+    await sleep(700);
+
+    const second = new MatchSimulator({
+      matchId,
+      title: "Simulate test",
+      teams: DEMO_TEAMS,
+      oversPerInnings: 5,
+      intervalMs: 1000,
+      gapBetweenGamesMs: 20,
+      rng: seededRng(8),
+    });
+    const startedAt = Date.now();
+    const firstBall = new Promise<number>((resolve) => second.once("ball", () => resolve(Date.now() - startedAt)));
+    try {
+      expect(await second.start()).toBe(true);
+      // About 300 ms are left of the second since the last ball, not a whole new second.
+      expect(await firstBall).toBeLessThan(700);
+    } finally {
+      await second.stop();
+    }
+  });
+});
