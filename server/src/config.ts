@@ -60,6 +60,13 @@ export const config = {
     // Gemini's free tier allows 15 requests a minute per key, shared with chat moderation and Ask.
     aiPerMinute: intFromEnv("COMMENTARY_AI_PER_MINUTE", 6),
   },
+  summary: {
+    // Two summaries a game; "off" uses template summaries only.
+    ai: process.env.SUMMARY_AI !== "off",
+    aiPerMinute: intFromEnv("SUMMARY_AI_PER_MINUTE", 2),
+    // Longer than a commentary line's: one bigger call per innings, and nothing waits on it.
+    timeoutMs: intFromEnv("SUMMARY_TIMEOUT_MS", 8000),
+  },
   ask: {
     // Questions per fan (or per IP address when signed out).
     rateLimit: intFromEnv("ASK_RATE_LIMIT", 5),

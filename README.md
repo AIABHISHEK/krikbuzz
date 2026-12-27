@@ -51,7 +51,7 @@ For AI chat moderation, AI commentary and Ask the match, set `GEMINI_API_KEY` in
 
 ## Data model
 
-`users`, `matches`, `balls`, `predictions`, `chat_messages`, `commentary` (Postgres, migrations in `server/migrations/`).
+`users`, `matches`, `balls`, `predictions`, `chat_messages`, `commentary`, `innings_summaries` (Postgres, migrations in `server/migrations/`).
 
 - `balls` key is `(match_id, seq)`: the replay key for reconnecting clients.
 - `predictions` are unique per `(user, match, game, innings, over)`: one prediction per fan per over.
@@ -110,6 +110,7 @@ The server drives an always-live match with id `demo`: fictional teams (Coastal 
 | GET, POST | `/api/matches/:id/simulate` | Admin only. Simulator status, and pause, resume, speed or restart (see Admin controls) |
 | POST | `/api/matches/:id/ask` | Anyone (token optional). `{question}` (1-200 characters) returns `{answer, refused, source, asOf}` about the current game. 429 over the limit (`retryAfter`, `Retry-After`) |
 | GET | `/api/matches/:id/commentary?since=<seq>&game=<n>` | `{commentary,hasMore}`: one line per ball (`seq`, `text`, `source` `ai` or `template`) for balls after since, oldest first, at most 1000. Optional `game` |
+| GET | `/api/matches/:id/summaries?game=<n>` | `{game,summaries}`: one summary per finished innings (`innings`, `summary`, 3 `highlights`, `source` `ai` or `template`), 1st innings first. Optional `game` (default: current) |
 
 Auth: `Authorization: Bearer <token>`. Roles `fan` and `admin` are checked on the server against the database on every request.
 
@@ -147,15 +148,24 @@ Match reads are public (no token). Each ball has `"type":"ball"` and an increasi
 - Response: `answer`, `refused`, `source` (`rules`, `ai`, or `none` when the AI can't be asked right now) and `asOf` (game, innings and overs of the latest ball).
 - Limits: 5 questions a minute per fan, or per IP address when signed out (`ASK_RATE_LIMIT`). At most 4 AI calls a minute for Ask per server, 2 with Redis (`ASK_AI_PER_MINUTE`), paused after a 429 or 503 like commentary. The same question at the same ball is answered once and shared.
 
+## Innings summary
+
+- When an innings ends, the server writes a summary: one line (score, overs, then the target or the result) and exactly 3 highlights. It is written after the innings' last ball has gone out, so it never holds up the feed.
+- Code picks the possible highlights from the stored balls, in order of interest: top scorer, best bowling (or "no wickets lost"), the biggest over, the key wicket (the top scorer's, else the first), boundaries, extras, run rate. Each is already a finished sentence with its numbers worked out.
+- Gemini gets only that innings' facts and these sentences, and picks 3 and rewords them. The result is checked like commentary: every number (digits or words) must be in the facts, it may name only players in that innings, 3 different highlights, plain text, at most 200 characters for the line and 140 per highlight. If it fails, or Gemini is off, slow (8 s, `SUMMARY_TIMEOUT_MS`), failing or out of budget, the first 3 sentences are used as they are.
+- Budget: 2 AI calls a minute (`SUMMARY_AI_PER_MINUTE`), enough for both innings of a game. `SUMMARY_AI=off` uses the template only.
+- One summary per innings, stored in `innings_summaries`; the first one written wins. Only the server running the simulator writes them; one that takes over writes any of the current game the old one missed.
+- Fans get them over the WebSocket with `summary=1`, or from `GET /summaries`.
+
 ## Scaling: two or more servers
 
 With `REDIS_URL` set, any number of servers can run behind a load balancer. Without it, everything stays in one process.
 
-- Balls, chat, commentary and simulator notices go through Redis pub/sub, one channel each (`<prefix>:balls`, `:chat`, `:commentary`, `:simulator`; `REDIS_PREFIX`, default `krikbuzz`). A server sends a message to its own fans at once, then publishes it for the others, and skips its own copy coming back.
+- Balls, chat, commentary, simulator notices and innings summaries go through Redis pub/sub, one channel each (`<prefix>:balls`, `:chat`, `:commentary`, `:simulator`, `:summary`; `REDIS_PREFIX`, default `krikbuzz`). A server sends a message to its own fans at once, then publishes it for the others, and skips its own copy coming back.
 - If Redis drops a ball, fans don't lose it: the hub sees the seq gap on the next ball and reads the missing ones from Postgres first.
 - Chat (5 per 10 s) and Ask (5 a minute) limits are counted in Redis, so they hold across servers. If Redis can't be reached, requests are let through rather than refused.
 - Admin commands that reach a server not running the simulator are passed over Redis to the one that is; no answer in 3 s gives 503. The latest pause notice is kept in Redis, so a fan joining on any server sees it.
-- Each server has its own Gemini budget, so with Redis on, Ask takes 2 calls a minute per server instead of 4 (`ASK_AI_PER_MINUTE`). Commentary runs only on the simulator's server.
+- Each server has its own Gemini budget, so with Redis on, Ask takes 2 calls a minute per server instead of 4 (`ASK_AI_PER_MINUTE`). Commentary and innings summaries run only on the simulator's server.
 
 Load test: `npm run loadtest -- --url ws://localhost:4000,ws://localhost:4001 --clients 50 --seconds 60` spreads fans across the URLs. Halfway, 10 fans drop for 5 s and come back with `since`. It reports delivery time (receipt minus the ball's `created_at`), the spread between the first and last fan for each ball (needs no clock sync), and missed, repeated or out-of-order balls. It passes when every ball reached every fan once, in order, within 1 s (`--max-ms`), and reconnecting fans got every missed ball before live ones. Locally with two servers: p95 14 ms, max 19 ms.
 
@@ -167,7 +177,7 @@ Load test: `npm run loadtest -- --url ws://localhost:4000,ws://localhost:4001 --
 - With `since`, you first get every stored ball after it, then live balls. Without `since`, live balls only.
 - Each seq is sent once, in order. If the server notices a missed ball, it fills the gap from the database before sending the next one.
 - Reconnect with `since=<last seq you received>` to get exactly what you missed.
-- Add `chat=1` to also get chat messages (`"type":"chat"`, no seq), and `commentary=1` to get commentary lines (`"type":"commentary"` with the `seq` of their ball). Add `simulator=1` for simulator notices (`"type":"simulator"`, with `paused`, `resumesAt` and `intervalMs`): one on connect, then one each time an admin changes something. Without these flags, a client gets balls only. Commentary is not replayed on connect: read missed lines from `GET /commentary`.
+- Add `chat=1` to also get chat messages (`"type":"chat"`, no seq), and `commentary=1` to get commentary lines (`"type":"commentary"` with the `seq` of their ball). Add `simulator=1` for simulator notices (`"type":"simulator"`, with `paused`, `resumesAt` and `intervalMs`): one on connect, then one each time an admin changes something. Add `summary=1` for innings summaries (`"type":"summary"`, with `game`, `innings`, `summary` and `highlights`). Without these flags, a client gets balls only. Commentary and summaries are not replayed on connect: read missed ones from `GET /commentary` and `GET /summaries`.
 - An unknown match is refused with HTTP 404, a bad query with 400.
 - The server pings every 30 s (`WS_HEARTBEAT_MS`) and drops clients that do not answer. A client too slow to read (over 1 MB queued) is dropped and can reconnect with its last seq.
 
@@ -180,6 +190,7 @@ Load test: `npm run loadtest -- --url ws://localhost:4000,ws://localhost:4001 --
 - Live data: the page opens the WebSocket first (live only), then loads the current game with `balls?game=<n>` and merges both by `seq`, so no ball is lost or counted twice. The score is rebuilt in the browser from the balls with the server's own scoring code (`server/src/scoring`, imported as `@scoring`; it must not import anything outside its folder, and a test checks that).
 - Predict card on the Live tab (next over, lock in, locked, result with points; signed-out fans get "Log in to predict"). Results show the moment the over's last ball arrives, worked out with the same scoring code as the server. A Leaderboard tab reloads a moment after each over ends.
 - Ball feed: each ball shows its commentary line under the outcome once it arrives. The current game's lines load from `GET /commentary` and again after a reconnect; if they fail to load, the feed still shows every ball.
+- Innings summary: a card in the ball feed where the innings ended ("Innings break", under the break note, or at the top until the next ball) and at the top after the last ball ("Result"). The Scorecard tab shows each finished innings' summary under its tables. Screen readers hear it once, in place of that over's summary. Summaries load from `GET /summaries` and again after a reconnect; if they fail to load, the page works without them.
 - Ask tab: question box, suggested questions (tap to ask), and the last 5 answers, newest first, each with what it came from ("From this game's scorecard, after 3.4 overs."). Refusals have their own style; a skeleton shows while waiting; answers are announced politely to screen readers. On phones under 400px the tabs use tighter padding so all five fit.
 - Chat tab: messages with the composer pinned at the bottom; a refused message keeps its text (countdown for 429, rules note for 422). After a reconnect, missed messages are read with `?after=<last id>`.
 - Admin page (`/admin`, linked in the header for admins): what the demo match is doing, Pause/Resume, speed (fast 0.5 s, normal 2 s, slow 3 s) and Restart game, which asks for confirmation on the page. Refreshes every 3 s. Fans get "Admins only"; the server checks the role on every request anyway.

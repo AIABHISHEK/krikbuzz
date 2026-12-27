@@ -10,6 +10,7 @@ import type { ChatBus } from "./chatBus.js";
 import type { CommentaryBus } from "./commentaryBus.js";
 import type { SimulatorNotice } from "../simulator/control.js";
 import type { SimulatorBus } from "./simulatorBus.js";
+import type { SummaryBus } from "./summaryBus.js";
 
 export const WS_PATH = "/ws";
 
@@ -22,6 +23,8 @@ export interface HubOptions {
   chatBus?: ChatBus;
   /** Commentary lines, sent only to clients that connect with `commentary=1`. */
   commentaryBus?: CommentaryBus;
+  /** Innings summaries, sent only to clients that connect with `summary=1`. */
+  summaryBus?: SummaryBus;
   /** Simulator notices (paused, resumed, speed), sent only to clients that connect with `simulator=1`. */
   simulatorBus?: SimulatorBus;
   /** The current notice for a match, sent to a `simulator=1` client when it connects. */
@@ -37,6 +40,7 @@ const connectQuery = z.object({
   chat: z.enum(["0", "1"]).optional(),
   commentary: z.enum(["0", "1"]).optional(),
   simulator: z.enum(["0", "1"]).optional(),
+  summary: z.enum(["0", "1"]).optional(),
 });
 
 interface Client {
@@ -51,6 +55,7 @@ interface Client {
   wantsChat: boolean;
   wantsCommentary: boolean;
   wantsSimulator: boolean;
+  wantsSummary: boolean;
 }
 
 interface Room {
@@ -59,6 +64,7 @@ interface Room {
   unsubscribeChat: () => void;
   unsubscribeCommentary: () => void;
   unsubscribeSimulator: () => void;
+  unsubscribeSummary: () => void;
 }
 
 export interface Hub {
@@ -103,7 +109,12 @@ export function attachHub(server: Server, bus: BallBus, options: HubOptions): Hu
     const since = query.since ?? (await latestSeq(match.id));
     if (socket.destroyed) return;
 
-    const wants = { chat: query.chat === "1", commentary: query.commentary === "1", simulator: query.simulator === "1" };
+    const wants = {
+      chat: query.chat === "1",
+      commentary: query.commentary === "1",
+      simulator: query.simulator === "1",
+      summary: query.summary === "1",
+    };
     // Looked up before the upgrade: it may come from Redis. A failed lookup just means no notice.
     const notice = wants.simulator ? await Promise.resolve(options.simulatorNotice?.(match.id) ?? null).catch(() => null) : null;
     if (socket.destroyed) return;
@@ -114,7 +125,7 @@ export function attachHub(server: Server, bus: BallBus, options: HubOptions): Hu
     ws: WebSocket,
     matchId: string,
     since: number,
-    wants: { chat: boolean; commentary: boolean; simulator: boolean },
+    wants: { chat: boolean; commentary: boolean; simulator: boolean; summary: boolean },
     notice: SimulatorNotice | null,
   ) {
     const client: Client = {
@@ -127,6 +138,7 @@ export function attachHub(server: Server, bus: BallBus, options: HubOptions): Hu
       wantsChat: wants.chat,
       wantsCommentary: wants.commentary,
       wantsSimulator: wants.simulator,
+      wantsSummary: wants.summary,
     };
     clients.add(client);
     join(client);
@@ -156,6 +168,7 @@ export function attachHub(server: Server, bus: BallBus, options: HubOptions): Hu
       unsubscribeChat: () => {},
       unsubscribeCommentary: () => {},
       unsubscribeSimulator: () => {},
+      unsubscribeSummary: () => {},
     };
     rooms.set(client.matchId, room);
     room.unsubscribe = bus.subscribe(client.matchId, (ball) => {
@@ -183,6 +196,13 @@ export function attachHub(server: Server, bus: BallBus, options: HubOptions): Hu
         for (const member of members) if (member.wantsSimulator) sendRaw(member, json);
       });
     }
+    if (options.summaryBus) {
+      room.unsubscribeSummary = options.summaryBus.subscribe(client.matchId, (message) => {
+        // Sent as it comes; a client that missed one reads it from GET /summaries.
+        const json = JSON.stringify(message);
+        for (const member of members) if (member.wantsSummary) sendRaw(member, json);
+      });
+    }
   }
 
   function leave(client: Client) {
@@ -195,6 +215,7 @@ export function attachHub(server: Server, bus: BallBus, options: HubOptions): Hu
       room.unsubscribeChat();
       room.unsubscribeCommentary();
       room.unsubscribeSimulator();
+      room.unsubscribeSummary();
       rooms.delete(client.matchId);
     }
   }

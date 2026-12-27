@@ -1,6 +1,8 @@
 import type { Extras, InningsScore, Scorecard } from "@scoring";
 import type { Match } from "../../api/types";
 import { dismissalText } from "../../live/describe";
+import type { Summaries } from "../../live/useSummaries";
+import { InningsSummary } from "./InningsSummary";
 
 function extrasText(extras: Extras): string {
   const parts: string[] = [];
@@ -95,7 +97,16 @@ function Innings({ innings, bowlingTeam }: { innings: InningsScore; bowlingTeam:
 }
 
 /** Batting and bowling for each innings of the current game (design system: Scorecard). */
-export function ScorecardTables({ match, scorecard }: { match: Match; scorecard: Scorecard }) {
+export function ScorecardTables({
+  match,
+  scorecard,
+  summaries,
+}: {
+  match: Match;
+  scorecard: Scorecard;
+  /** Shown under each finished innings. */
+  summaries?: Summaries;
+}) {
   if (scorecard.innings.length === 0) {
     return (
       <div className="kb-empty">
@@ -106,13 +117,15 @@ export function ScorecardTables({ match, scorecard }: { match: Match; scorecard:
   }
   return (
     <div>
-      {scorecard.innings.map((innings) => (
-        <Innings
-          key={innings.innings}
-          innings={innings}
-          bowlingTeam={match.teamA === innings.battingTeam ? match.teamB : match.teamA}
-        />
-      ))}
+      {scorecard.innings.map((innings) => {
+        const summary = summaries?.get(innings.innings);
+        return (
+          <div key={innings.innings}>
+            <Innings innings={innings} bowlingTeam={match.teamA === innings.battingTeam ? match.teamB : match.teamA} />
+            {summary && <InningsSummary summary={summary} title={`${innings.battingTeam} innings summary`} />}
+          </div>
+        );
+      })}
     </div>
   );
 }

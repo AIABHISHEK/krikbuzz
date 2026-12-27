@@ -1,3 +1,4 @@
+import { oversText } from "../scoring/index.js";
 import type { InningsFacts, MatchFacts } from "./facts.js";
 
 /** Lower case, letters and digits only, single spaces: "Who's the top scorer?" -> "who s the top scorer". */
@@ -11,11 +12,7 @@ export function normalizeQuestion(question: string): string {
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const list = (names: readonly string[]) =>
   names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
-/** "2.0" -> "2 overs", "1.0" -> "1 over", "3.4" -> "3.4 overs". */
-const overs = (o: string) => {
-  const whole = o.replace(/\.0$/, "");
-  return `${whole} ${whole === "1" ? "over" : "overs"}`;
-};
+const overs = oversText;
 
 function current(f: MatchFacts): InningsFacts | undefined {
   return f.innings.at(-1);

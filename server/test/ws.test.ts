@@ -10,6 +10,7 @@ import { InMemoryBallBus, type BallListener } from "../src/realtime/bus.js";
 import { InMemoryChatBus } from "../src/realtime/chatBus.js";
 import { InMemoryCommentaryBus } from "../src/realtime/commentaryBus.js";
 import { InMemorySimulatorBus } from "../src/realtime/simulatorBus.js";
+import { InMemorySummaryBus } from "../src/realtime/summaryBus.js";
 import type { SimulatorNotice } from "../src/simulator/control.js";
 import { insertCommentary } from "../src/commentary/repo.js";
 import request from "supertest";
@@ -440,6 +441,49 @@ describe("WebSocket simulator notices", () => {
     try {
       const id = await newMatch();
       expect((await upgradeStatus(srv.url(`matchId=${id}&simulator=yes`))).status).toBe(400);
+    } finally {
+      await stopServer(srv);
+    }
+  });
+});
+
+describe("WebSocket innings summaries", () => {
+  it("sends summaries only to clients that ask with summary=1", async () => {
+    const bus = new InMemoryBallBus();
+    const summaryBus = new InMemorySummaryBus();
+    const server = createServer(createApp());
+    const hub = attachHub(server, bus, { heartbeatMs: 30_000, summaryBus });
+    await new Promise<void>((resolve) => server.listen(0, resolve));
+    const { port } = server.address() as AddressInfo;
+    const url = (q: string) => `ws://localhost:${port}/ws?${q}`;
+    try {
+      const id = await newMatch();
+      const wants = await connect(url(`matchId=${id}&summary=1`));
+      const plain = await connect(url(`matchId=${id}`));
+      await sleep(50);
+      const [ball] = await commitBalls(id, 1);
+      bus.publish(ball!);
+      const summary = {
+        type: "summary" as const, matchId: id, game: 1, innings: 1 as const, summary: "IND made 0/0.",
+        highlights: ["One.", "Two.", "Three."] as [string, string, string], source: "template" as const, createdAt: new Date().toISOString(),
+      };
+      summaryBus.publish(summary);
+      expect((await wants.waitFor(2))[1]).toEqual(summary);
+      await plain.waitFor(1);
+      await sleep(50);
+      expect(plain.messages.map((m) => m.type)).toEqual(["ball"]);
+      await Promise.all([close(wants), close(plain)]);
+    } finally {
+      await hub.close();
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
+
+  it("refuses summary=yes with 400", async () => {
+    const srv = await startServer();
+    try {
+      const id = await newMatch();
+      expect((await upgradeStatus(srv.url(`matchId=${id}&summary=yes`))).status).toBe(400);
     } finally {
       await stopServer(srv);
     }

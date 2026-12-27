@@ -84,6 +84,7 @@ async function instance(): Promise<Instance> {
     chatBus: transport.chatBus,
     commentaryBus: transport.commentaryBus,
     simulatorBus: transport.simulatorBus,
+    summaryBus: transport.summaryBus,
   });
   await new Promise<void>((resolve) => server.listen(0, resolve));
   const { port } = server.address() as AddressInfo;
@@ -112,11 +113,11 @@ async function newMatch() {
 }
 
 describe("two servers sharing Redis", () => {
-  it("sends a ball, chat, commentary and a notice made on one server to fans on both, once each", async () => {
+  it("sends a ball, chat, commentary, a notice and a summary made on one server to fans on both, once each", async () => {
     const [a, b] = [await instance(), await instance()];
     try {
       const id = await newMatch();
-      const flags = "chat=1&commentary=1&simulator=1";
+      const flags = "chat=1&commentary=1&simulator=1&summary=1";
       const onA = await listen(a.url(`matchId=${id}&${flags}`));
       const onB = await listen(b.url(`matchId=${id}&${flags}`));
       await sleep(50);
@@ -134,8 +135,13 @@ describe("two servers sharing Redis", () => {
       a.transport.commentaryBus.publish(line);
       const notice: SimulatorNotice = { type: "simulator", matchId: id, paused: true, resumesAt: null, intervalMs: 2000 };
       a.transport.simulatorBus.publish(notice);
+      const summary = {
+        type: "summary" as const, matchId: id, game: 1, innings: 1 as const, summary: "IND made 3/0.",
+        highlights: ["One.", "Two.", "Three."] as [string, string, string], source: "template" as const, createdAt: new Date().toISOString(),
+      };
+      a.transport.summaryBus.publish(summary);
 
-      await until(() => onA.messages.length >= 6 && onB.messages.length >= 6);
+      await until(() => onA.messages.length >= 7 && onB.messages.length >= 7);
       await sleep(150);
       for (const fan of [onA, onB]) {
         const ballsGot = fan.messages.filter((m) => m.type === "ball").map((m) => m.seq);
@@ -143,6 +149,7 @@ describe("two servers sharing Redis", () => {
         expect(fan.messages.filter((m) => m.type === "chat")).toEqual([chat]);
         expect(fan.messages.filter((m) => m.type === "commentary")).toEqual([line]);
         expect(fan.messages.filter((m) => m.type === "simulator")).toEqual([notice]);
+        expect(fan.messages.filter((m) => m.type === "summary")).toEqual([summary]);
       }
       onA.ws.close();
       onB.ws.close();

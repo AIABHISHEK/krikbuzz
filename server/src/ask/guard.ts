@@ -1,4 +1,4 @@
-import { numbersIn, unknownNumber, unknownPerson } from "../ai/grounding.js";
+import { numbersIn, unknownNumber, unknownPerson, withShots } from "../ai/grounding.js";
 import { peopleInFacts, type MatchFacts } from "./facts.js";
 
 export const MAX_ANSWER_LENGTH = 300;
@@ -16,7 +16,7 @@ export function checkAnswer(raw: string, facts: MatchFacts, roster: readonly str
   if (answer.length > MAX_ANSWER_LENGTH) return { ok: false, reason: "too long" };
   if (/[<>*_`#[\]]|https?:/i.test(answer)) return { ok: false, reason: "markup or link" };
 
-  const number = unknownNumber(answer, numbersIn(facts));
+  const number = unknownNumber(answer, withShots(numbersIn(facts), facts.totals));
   if (number !== null) return { ok: false, reason: `number not in facts: ${number}` };
 
   const person = unknownPerson(answer, roster, peopleInFacts(facts));

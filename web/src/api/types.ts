@@ -147,3 +147,21 @@ export interface SimulatorNotice {
   resumesAt: string | null;
   intervalMs: number;
 }
+
+/** One finished innings' summary: a line plus exactly 3 highlights (REST and WebSocket with summary=1). */
+export interface SummaryMessage {
+  type: "summary";
+  matchId: string;
+  game: number;
+  innings: 1 | 2;
+  summary: string;
+  highlights: [string, string, string];
+  source: "ai" | "template";
+  createdAt: string;
+}
+
+/** GET /api/matches/:id/summaries?game=<n> */
+export interface SummariesResponse {
+  game: number;
+  summaries: SummaryMessage[];
+}

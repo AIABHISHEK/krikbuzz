@@ -5,6 +5,12 @@ export function oversFromBalls(legalBalls: number): string {
   return `${Math.floor(legalBalls / BALLS_PER_OVER)}.${legalBalls % BALLS_PER_OVER}`;
 }
 
+/** Overs for people: "2.0" is "2 overs", "1.0" is "1 over", "3.4" is "3.4 overs". */
+export function oversText(overs: string): string {
+  const whole = overs.replace(/\.0$/, "");
+  return `${whole} ${whole === "1" ? "over" : "overs"}`;
+}
+
 function round2(n: number): number {
   return Math.round(n * 100) / 100;
 }

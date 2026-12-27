@@ -21,6 +21,7 @@ import { useChat } from "../live/useChat";
 import { useCommentary } from "../live/useCommentary";
 import { useLeaderboard } from "../live/useLeaderboard";
 import { useLiveMatch } from "../live/useLiveMatch";
+import { useSummaries, type Summaries } from "../live/useSummaries";
 import { usePredictions } from "../live/usePredictions";
 
 type TabId = "live" | "scorecard" | "leaderboard" | "chat" | "ask";
@@ -42,7 +43,10 @@ function finishedOversKey(scorecard: Scorecard | null): string {
  * What screen readers hear: one calm summary per over (and the result), never every
  * ball. The text only changes when an over ends, so the polite live region speaks then.
  */
-function overSummary(balls: readonly BallMessage[], scorecard: Scorecard): string {
+function overSummary(balls: readonly BallMessage[], scorecard: Scorecard, summaries: Summaries): string {
+  // An innings summary is read once, until the next innings' first ball.
+  const latest = summaries.get(2) ?? summaries.get(1);
+  if (latest && latest.innings === balls.at(-1)?.innings) return `${latest.summary} ${latest.highlights.join(" ")}`;
   if (scorecard.result) return scorecard.result.summary;
   const lastNote = feedRows(balls).findLast((row) => row.kind === "note");
   return lastNote?.kind === "note" ? lastNote.text : "";
@@ -60,12 +64,15 @@ export function MatchPage() {
   const live = useLiveMatch(id, {
     onChat: chat.receive,
     onCommentary: (line) => commentary.receive(line),
+    onSummary: (summary) => summaries.receive(summary),
     onReconnected: () => {
       void chat.catchUp();
       commentary.catchUp();
+      summaries.catchUp();
     },
   });
   const commentary = useCommentary(id, live.gameNo);
+  const summaries = useSummaries(id, live.gameNo);
   const { state: auth } = useAuth();
   const signedIn = auth.status === "signedIn";
   const predictions = usePredictions(id, live.gameNo, signedIn);
@@ -115,7 +122,7 @@ export function MatchPage() {
             </div>
           )}
           <p className="kb-sr-only" aria-live="polite">
-            {overSummary(balls, scorecard)}
+            {overSummary(balls, scorecard, summaries.summaries)}
           </p>
           <div
             role="tabpanel"
@@ -126,10 +133,10 @@ export function MatchPage() {
             {tab === "live" && (
               <>
                 <PredictCard gameNo={gameNo} balls={balls} scorecard={scorecard} signedIn={signedIn} predictions={predictions} />
-                <BallFeed balls={balls} commentary={commentary.lines} />
+                <BallFeed balls={balls} commentary={commentary.lines} summaries={summaries.summaries} />
               </>
             )}
-            {tab === "scorecard" && <ScorecardTables match={match} scorecard={scorecard} />}
+            {tab === "scorecard" && <ScorecardTables match={match} scorecard={scorecard} summaries={summaries.summaries} />}
             {tab === "leaderboard" && (
               <>
                 {board.error && <ErrorBanner message={board.error.message} onRetry={board.reload} />}

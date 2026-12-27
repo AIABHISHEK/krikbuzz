@@ -22,6 +22,20 @@ export function numbersIn(facts: unknown): { ints: Set<number>; decimals: Set<st
   };
 }
 
+/**
+ * "A six" and "1 four" are shots, and read as the numbers 6 and 4. When the facts count
+ * at least one six (or four), those numbers are grounded too.
+ */
+export function withShots(
+  allowed: { ints: Set<number>; decimals: Set<string> },
+  shots: { fours: number; sixes: number },
+): { ints: Set<number>; decimals: Set<string> } {
+  const ints = new Set(allowed.ints);
+  if (shots.fours > 0) ints.add(4);
+  if (shots.sixes > 0) ints.add(6);
+  return { ints, decimals: allowed.decimals };
+}
+
 /** The first number in `text` (digits or words) that the facts do not contain, or null. */
 export function unknownNumber(text: string, allowed: { ints: Set<number>; decimals: Set<string> }): string | null {
   for (const token of text.match(/\d+(?:\.\d+)?/g) ?? []) {

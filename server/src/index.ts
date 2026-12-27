@@ -11,11 +11,13 @@ import { broadcastBalls } from "./simulator/broadcast.js";
 import { createDemoSimulator } from "./simulator/demo.js";
 import { wireSimulator } from "./simulator/endpoint.js";
 import { DEMO_TEAMS } from "./simulator/teams.js";
+import { SummaryService } from "./summary/service.js";
+import { GeminiSummaryWriter } from "./summary/writer.js";
 
 // With REDIS_URL, every server shares balls, chat, commentary, notices and limits through Redis.
 const link = config.redis.url ? await connectRedis(config.redis.url, config.redis.prefix) : null;
 const transport = link ? redisTransport(link) : memoryTransport();
-const { bus, chatBus, commentaryBus, simulatorBus } = transport;
+const { bus, chatBus, commentaryBus, simulatorBus, summaryBus } = transport;
 const simulator = config.simulator.enabled ? createDemoSimulator() : null;
 const wiring = simulator
   ? wireSimulator(simulator, { autoResumeMs: config.simulator.autoResumeMs, simulatorBus, link })
@@ -34,6 +36,7 @@ const hub = attachHub(server, bus, {
   chatBus,
   commentaryBus,
   simulatorBus,
+  summaryBus,
   simulatorNotice: (matchId) => wiring?.noticeFor(matchId) ?? null,
 });
 
@@ -46,8 +49,25 @@ const commentary = new CommentaryService({
   publish: (line) => commentaryBus.publish(line),
 });
 
+const summaries = new SummaryService({
+  writer: config.summary.ai && gemini.apiKey ? new GeminiSummaryWriter(gemini.apiKey, gemini.model, config.summary.timeoutMs) : null,
+  roster: DEMO_TEAMS.flatMap((team) => team.players),
+  aiPerMinute: config.summary.aiPerMinute,
+  publish: (message) => summaryBus.publish(message),
+});
+
 // The simulator emits a ball only after it is committed, so the hub can always replay it.
-if (simulator) broadcastBalls(simulator, { bus, commentary });
+if (simulator) {
+  broadcastBalls(simulator, { bus, commentary });
+  // After the innings' last ball has gone out; the summary follows when ready.
+  simulator.on("inningsEnd", (end) => summaries.handle(end));
+  // A new leader writes any summary the old one did not get to (an innings that ended just before it stopped).
+  simulator.on("lead", ({ matchId, gameNo }) => {
+    const game = simulator.game;
+    if (game && (game.innings === 2 || game.gameOver)) summaries.handle({ matchId, gameNo, innings: 1 });
+    if (game?.gameOver) summaries.handle({ matchId, gameNo, innings: 2 });
+  });
+}
 
 server.listen(config.port, () => {
   const shared = link ? `shared through Redis as ${link.instanceId}` : "single server, no Redis";
@@ -60,6 +80,7 @@ async function shutdown(signal: string) {
   wiring?.control.close();
   await simulator?.stop().catch((err) => console.error("Simulator stop failed:", err));
   await commentary.idle().catch((err) => console.error("Commentary drain failed:", err));
+  await summaries.idle().catch((err) => console.error("Summary drain failed:", err));
   await hub.close().catch((err) => console.error("WebSocket hub close failed:", err));
   await link?.close();
   server.close(() => {

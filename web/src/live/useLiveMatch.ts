@@ -8,6 +8,7 @@ import type {
   CommentaryMessage,
   ScorecardResponse,
   SimulatorNotice,
+  SummaryMessage,
 } from "../api/types";
 import { initialLiveState, liveReducer } from "./state";
 
@@ -21,7 +22,9 @@ export interface LiveOptions {
   onChat?: (message: ChatMessage) => void;
   /** Commentary lines from the same socket. */
   onCommentary?: (message: CommentaryMessage) => void;
-  /** Called when the socket opens again after a drop, to catch up on what is not replayed by seq (chat, commentary). */
+  /** Innings summaries from the same socket. */
+  onSummary?: (message: SummaryMessage) => void;
+  /** Called when the socket opens again after a drop, to catch up on what is not replayed by seq (chat, commentary, summaries). */
   onReconnected?: () => void;
 }
 
@@ -32,10 +35,11 @@ function wsUrl(matchId: string, since: number | null): string {
   const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
   const query = new URLSearchParams({ matchId });
   if (since !== null) query.set("since", String(since));
-  // One socket for balls, chat, commentary and simulator notices; without these the server sends balls only.
+  // One socket for balls, chat, commentary, simulator notices and summaries; without these the server sends balls only.
   query.set("chat", "1");
   query.set("commentary", "1");
   query.set("simulator", "1");
+  query.set("summary", "1");
   return `${protocol}//${window.location.host}/ws?${query}`;
 }
 
@@ -150,6 +154,10 @@ export function useLiveMatch(matchId: string, options: LiveOptions = {}) {
         }
         if (type === "commentary") {
           optionsRef.current.onCommentary?.(message as CommentaryMessage);
+          return;
+        }
+        if (type === "summary") {
+          optionsRef.current.onSummary?.(message as SummaryMessage);
           return;
         }
         if (type === "simulator") {

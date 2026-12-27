@@ -27,6 +27,8 @@ export interface SimulatorEvents {
   ball: [BallRow, ScoreAfter];
   gameStart: [{ matchId: string; gameNo: number }];
   gameEnd: [{ matchId: string; gameNo: number }];
+  /** The ball just emitted ended an innings (the 2nd innings: the game). */
+  inningsEnd: [{ matchId: string; gameNo: number; innings: 1 | 2 }];
   /** This server took the lock and is now driving the match. */
   lead: [{ matchId: string; gameNo: number }];
 }
@@ -235,6 +237,9 @@ export class MatchSimulator extends EventEmitter<SimulatorEvents> {
         };
         this.state = next;
         this.emit("ball", row, score);
+        if (next.gameOver || next.innings !== prev.innings) {
+          this.emit("inningsEnd", { matchId: this.opts.matchId, gameNo: this.gameNo, innings: prev.innings });
+        }
 
         if (this.state.gameOver) {
           await setMatchStatus(this.opts.matchId, "completed", db);

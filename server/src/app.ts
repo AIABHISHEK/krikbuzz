@@ -13,6 +13,7 @@ import { HttpError } from "./http/errors.js";
 import { predictionsRouter } from "./predictions/routes.js";
 import { InMemoryChatBus } from "./realtime/chatBus.js";
 import { simulatorRouter, type SimulatorDeps } from "./simulator/routes.js";
+import { summaryRouter } from "./summary/routes.js";
 import { DEMO_TEAMS } from "./simulator/teams.js";
 
 export interface AppDeps {
@@ -66,6 +67,7 @@ export function createApp(deps: AppDeps = {}): Express {
   app.use("/api/matches/:id", predictionsRouter);
   app.use("/api/matches/:id", chatRouter(chatDeps(deps.chat)));
   app.use("/api/matches/:id", commentaryRouter);
+  app.use("/api/matches/:id", summaryRouter);
   app.use("/api/matches/:id", askRouter(askDeps(deps.ask)));
   app.use("/api/matches/:id", simulatorRouter(deps.simulator ?? { controlFor: () => null }));
 

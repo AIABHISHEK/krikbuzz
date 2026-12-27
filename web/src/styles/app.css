@@ -254,3 +254,40 @@ body {
   font-size: 13px;
   line-height: 18px;
 }
+
+/* Innings summary: in the ball feed at the innings break or result, and under each innings
+   in the scorecard. Same quiet field background as answers, with the pitch green edge used
+   for selected items, so it reads as a pause in the feed. */
+.kb-feed__summary {
+  padding: var(--space-3) var(--space-4);
+}
+.kb-summary {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-left: 3px solid var(--pitch);
+  border-radius: var(--radius-sm);
+  background: var(--field);
+}
+.kb-table + .kb-summary,
+.table-scroll + .kb-summary {
+  margin: var(--space-3) var(--space-4) var(--space-6);
+}
+.kb-summary__title {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 700;
+  color: var(--pitch);
+}
+.kb-summary__line {
+  font-size: 16px;
+  line-height: 24px;
+}
+.kb-summary__highlights {
+  display: grid;
+  gap: var(--space-1);
+  padding-left: var(--space-6);
+  font-size: 14px;
+  line-height: 20px;
+  list-style: disc;
+}
