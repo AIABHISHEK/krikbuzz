@@ -8,8 +8,14 @@ import { ErrorBanner, SkeletonRows } from "../Status";
 const MAX_LENGTH = 500;
 const time = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 
-/** Is the page scrolled to (near) the bottom? New messages only follow a reader who is there. */
-const atBottom = () => window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 48;
+/**
+ * Is the reader scrolled to (near) the bottom? New messages only follow a reader who is
+ * there. The page scrolls on phones; in the desktop side column the message box does.
+ */
+const atBottom = (box: HTMLElement | null) =>
+  box
+    ? box.clientHeight + box.scrollTop >= box.scrollHeight - 48
+    : window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 48;
 
 function Message({ message, mine }: { message: ChatMessage; mine: boolean }) {
   return (
@@ -29,10 +35,13 @@ function Message({ message, mine }: { message: ChatMessage; mine: boolean }) {
 export function ChatPanel({
   chat,
   userId,
+  contained = false,
   now = Date.now,
 }: {
   chat: ReturnType<typeof useChat>;
   userId: string | null;
+  /** In a column of fixed height: messages scroll in their own box above the composer. */
+  contained?: boolean;
   now?: () => number;
 }) {
   const location = useLocation();
@@ -43,11 +52,14 @@ export function ChatPanel({
 
   // Follow new messages only if the reader was already at the bottom.
   const follow = useRef(true);
+  const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const onScroll = () => (follow.current = atBottom());
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
-  }, []);
+    const scroller = contained ? box.current : null;
+    const onScroll = () => (follow.current = atBottom(scroller));
+    const target = scroller ?? window;
+    target.addEventListener("scroll", onScroll, { passive: true });
+    return () => target.removeEventListener("scroll", onScroll);
+  }, [contained]);
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
     if (!text.trim() || chat.sending || rateLimited) return;
@@ -70,27 +82,39 @@ export function ChatPanel({
   // (an error or the character count), which would otherwise cover the newest message.
   const composerTall = errorText !== null || left <= 50;
   useLayoutEffect(() => {
-    if (follow.current) window.scrollTo({ top: document.documentElement.scrollHeight });
-  }, [messages.length, composerTall]);
+    if (!follow.current) return;
+    if (contained) box.current?.scrollTo?.({ top: box.current.scrollHeight });
+    else window.scrollTo({ top: document.documentElement.scrollHeight });
+  }, [messages.length, composerTall, contained]);
 
   return (
-    <section aria-label="Fan chat" className="chat">
-      {chat.loadFailed && <ErrorBanner message="Couldn't load earlier messages." onRetry={chat.retryLoad} />}
-      {chat.loading && messages.length === 0 && <SkeletonRows label="Loading chat" rows={3} />}
-      {!chat.loading && messages.length === 0 && !chat.loadFailed && (
-        <div className="kb-empty">
-          <h2 className="kb-heading">No messages yet</h2>
-          <p className="kb-empty__text">Say something to start the chat for this match.</p>
-        </div>
-      )}
-      {messages.length > 0 && (
-        // role="log": screen readers read new messages politely; it exists only while the tab is open.
-        <ol className="kb-chat__list" role="log" aria-label="Messages">
-          {messages.map((m) => (
-            <Message key={m.id} message={m} mine={m.userId === userId} />
-          ))}
-        </ol>
-      )}
+    <section aria-label="Fan chat" className={contained ? "chat chat--contained" : "chat"}>
+      {/* In the side column this box scrolls on its own, so keyboard users can focus it to scroll. */}
+      <div
+        className="chat__messages"
+        ref={box}
+        {...(contained ? { tabIndex: 0, role: "region", "aria-label": "Chat messages" } : {})}
+      >
+        {chat.loadFailed && <ErrorBanner message="Couldn't load earlier messages." onRetry={chat.retryLoad} />}
+        {chat.loading && messages.length === 0 && <SkeletonRows label="Loading chat" rows={3} />}
+        {!chat.loading && messages.length === 0 && !chat.loadFailed && (
+          <div className="kb-empty">
+            <h2 className="kb-heading">No messages yet</h2>
+            <p className="kb-empty__text">Say something to start the chat for this match.</p>
+          </div>
+        )}
+        {messages.length > 0 && (
+          // role="log" on a wrapper, so the list keeps its list role: screen readers read new
+          // messages politely, and the log exists only while chat is on screen.
+          <div role="log" aria-label="Messages">
+            <ol className="kb-chat__list">
+              {messages.map((m) => (
+                <Message key={m.id} message={m} mine={m.userId === userId} />
+              ))}
+            </ol>
+          </div>
+        )}
+      </div>
 
       {userId === null ? (
         <div className="kb-composer">

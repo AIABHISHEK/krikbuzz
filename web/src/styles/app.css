@@ -256,8 +256,7 @@ body {
 }
 
 /* Innings summary: in the ball feed at the innings break or result, and under each innings
-   in the scorecard. Same quiet field background as answers, with the pitch green edge used
-   for selected items, so it reads as a pause in the feed. */
+   in the scorecard. A quiet field block like an Ask answer, so it reads as a pause in the feed. */
 .kb-feed__summary {
   padding: var(--space-3) var(--space-4);
 }
@@ -265,8 +264,7 @@ body {
   display: grid;
   gap: var(--space-2);
   padding: var(--space-3) var(--space-4);
-  border-left: 3px solid var(--pitch);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   background: var(--field);
 }
 .kb-table + .kb-summary,
@@ -291,3 +289,83 @@ body {
   line-height: 20px;
   list-style: disc;
 }
+
+/* Over strip: six chips fit a 360px phone. An over with extras can still be wider; it
+   scrolls without a scrollbar, and the newest ball is kept in view. */
+.kb-over__balls {
+  scrollbar-width: none;
+}
+.kb-over__balls::-webkit-scrollbar {
+  display: none;
+}
+@media (max-width: 400px) {
+  .kb-over {
+    gap: var(--space-2);
+  }
+  .kb-over__balls {
+    gap: var(--space-1);
+  }
+  .kb-over .kb-ball {
+    width: 28px;
+    height: 28px;
+  }
+}
+
+/* Short phones: a compact score block, so the feed keeps most of the screen. The other
+   team's row goes; in a chase its score moves up into the meta line. */
+.kb-scoreboard__compact-only {
+  display: none;
+}
+@media (max-height: 720px) and (max-width: 1023px) {
+  .kb-scoreboard {
+    gap: 0;
+    padding: var(--space-2) var(--space-4);
+  }
+  .kb-scoreboard__full-only {
+    display: none;
+  }
+  .kb-scoreboard__compact-only {
+    display: inline;
+  }
+}
+
+/* Desktop, from 1024px: two columns below the app bar, each scrolling on its own, so the
+   score stays pinned over the feed and chat stays in reach (design system: layout). */
+.match--wide {
+  max-width: 1120px;
+  padding: 0 var(--space-8);
+}
+.match--wide .match__columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 380px;
+  gap: var(--space-8);
+  /* The app bar is 56px plus its 1px hairline. */
+  height: calc(100dvh - 57px);
+}
+.match--wide .match__main {
+  min-height: 0;
+  overflow-y: auto;
+}
+.match__side {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.match__side .match__panel {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+.match--wide .match__panel:focus-visible {
+  outline-offset: -2px;
+}
+.chat--contained {
+  height: 100%;
+  min-height: 0;
+}
+.chat--contained .chat__messages {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+

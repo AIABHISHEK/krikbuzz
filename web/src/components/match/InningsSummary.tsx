@@ -4,7 +4,7 @@ import type { SummaryMessage } from "../../api/types";
 export function InningsSummary({ summary, title }: { summary: SummaryMessage; title: string }) {
   return (
     <section className="kb-summary" aria-label={title}>
-      <h3 className="kb-summary__title">{title}</h3>
+      <h2 className="kb-summary__title">{title}</h2>
       <p className="kb-summary__line">{summary.summary}</p>
       <ul className="kb-summary__highlights">
         {summary.highlights.map((h) => (

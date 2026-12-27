@@ -14,6 +14,7 @@ import { ScorecardTables } from "../components/match/ScorecardTables";
 import { EmptyState, ErrorBanner, SkeletonRows } from "../components/Status";
 import { Tabs } from "../components/Tabs";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
+import { useMediaQuery, WIDE_SCREEN } from "../hooks/useMediaQuery";
 import { feedRows } from "../live/feed";
 import { clockTime } from "../live/simulator";
 import { useAsk } from "../live/useAsk";
@@ -24,14 +25,21 @@ import { useLiveMatch } from "../live/useLiveMatch";
 import { useSummaries, type Summaries } from "../live/useSummaries";
 import { usePredictions } from "../live/usePredictions";
 
-type TabId = "live" | "scorecard" | "leaderboard" | "chat" | "ask";
-const TABS = [
+type MainTab = "live" | "scorecard";
+type SideTab = "leaderboard" | "chat" | "ask";
+type TabId = MainTab | SideTab;
+const MAIN_TABS = [
   { id: "live", label: "Live" },
   { id: "scorecard", label: "Scorecard" },
-  { id: "leaderboard", label: "Leaderboard" },
+] as const;
+const SIDE_TABS = [
   { id: "chat", label: "Chat" },
   { id: "ask", label: "Ask" },
+  { id: "leaderboard", label: "Leaderboard" },
 ] as const;
+// Phones: one row of five tabs.
+const PHONE_TABS = [MAIN_TABS[0], MAIN_TABS[1], SIDE_TABS[2], SIDE_TABS[0], SIDE_TABS[1]] as const;
+const isMainTab = (id: TabId): id is MainTab => id === "live" || id === "scorecard";
 
 /** Changes whenever an over (or an innings) ends: the moment the leaderboard changes. */
 function finishedOversKey(scorecard: Scorecard | null): string {
@@ -54,8 +62,25 @@ function overSummary(balls: readonly BallMessage[], scorecard: Scorecard, summar
 
 export function MatchPage() {
   const { id = "" } = useParams();
-  const [tab, setTab] = useState<TabId>("live");
-  const chat = useChat(id, tab === "chat");
+  // From 1024px the screen has two columns, each with its own tabs (design system:
+  // main for the feed and scorecard, a side column for predict, chat, ask and the
+  // leaderboard). Both choices are kept, so resizing never loses a fan's place.
+  const wide = useMediaQuery(WIDE_SCREEN);
+  const [mainTab, setMainTab] = useState<MainTab>("live");
+  const [sideTab, setSideTab] = useState<SideTab>("chat");
+  const [phoneColumn, setPhoneColumn] = useState<"main" | "side">("main");
+  const phoneTab: TabId = phoneColumn === "main" ? mainTab : sideTab;
+  const selectMainTab = (next: MainTab) => {
+    setMainTab(next);
+    setPhoneColumn("main");
+  };
+  const selectSideTab = (next: SideTab) => {
+    setSideTab(next);
+    setPhoneColumn("side");
+  };
+  const selectPhoneTab = (next: TabId) => (isMainTab(next) ? selectMainTab(next) : selectSideTab(next));
+  const showing = (t: TabId) => (wide ? t === mainTab || t === sideTab : t === phoneTab);
+  const chat = useChat(id, showing("chat"));
   // Kept while switching tabs, so answers are still there when the fan comes back.
   const ask = useAsk(id);
   // Chat and commentary ride the same socket; after a drop they reload what was missed
@@ -77,7 +102,7 @@ export function MatchPage() {
   const signedIn = auth.status === "signedIn";
   const predictions = usePredictions(id, live.gameNo, signedIn);
   const board = useLeaderboard(id, live.gameNo, {
-    active: tab === "leaderboard",
+    active: showing("leaderboard"),
     // Also changes when the fan signs in or out, so the "You" row updates.
     overKey: `${finishedOversKey(live.scorecard)}:${signedIn}`,
   });
@@ -95,59 +120,83 @@ export function MatchPage() {
 
   const { match, gameNo, scorecard, balls } = live;
   const ready = !live.loading && match !== null && gameNo !== null && scorecard !== null;
+  const userId = auth.status === "signedIn" ? auth.user.id : null;
+
+  function panel(t: TabId, contained: boolean) {
+    if (!ready) return null;
+    switch (t) {
+      case "live":
+        return (
+          <>
+            {!wide && <PredictCard gameNo={gameNo} balls={balls} scorecard={scorecard} signedIn={signedIn} predictions={predictions} />}
+            <BallFeed balls={balls} commentary={commentary.lines} summaries={summaries.summaries} />
+          </>
+        );
+      case "scorecard":
+        return <ScorecardTables match={match} scorecard={scorecard} summaries={summaries.summaries} />;
+      case "leaderboard":
+        return (
+          <>
+            {board.error && <ErrorBanner message={board.error.message} onRetry={board.reload} />}
+            {board.loading && <SkeletonRows label="Loading leaderboard" rows={4} />}
+            {board.data && <Leaderboard data={board.data} />}
+          </>
+        );
+      case "ask":
+        return <AskPanel ask={ask} />;
+      case "chat":
+        return <ChatPanel chat={chat} userId={userId} contained={contained} />;
+    }
+  }
+  const tabPanel = (t: TabId, contained = false) => (
+    <div role="tabpanel" id={`match-panel-${t}`} aria-labelledby={`match-tab-${t}`} tabIndex={0} className="match__panel">
+      {panel(t, contained)}
+    </div>
+  );
 
   return (
-    <div className="match">
+    <div className={wide ? "match match--wide" : "match"}>
       <h1 className="kb-sr-only">{match?.title ?? "Match"}</h1>
       {live.error && <ErrorBanner message={live.error.message} onRetry={live.reload} />}
       {!ready && !live.error && <SkeletonRows label="Loading match" rows={4} />}
       {ready && (
-        <>
-          <div className="kb-sticky">
-            <Scoreboard match={match} gameNo={gameNo} scorecard={scorecard} />
-            <OverStrip balls={balls} scorecard={scorecard} />
-            <Tabs tabs={TABS} selected={tab} onSelect={setTab} label="Match sections" idPrefix="match" />
-          </div>
-          {live.pause && live.connection !== "reconnecting" && (
-            <div className="kb-banner" role="status">
-              <span>
-                Paused by the match admin.
-                {live.pause.resumesAt && ` Play resumes by ${clockTime(live.pause.resumesAt)}.`}
-              </span>
+        <div className="match__columns">
+          <div className="match__main">
+            <div className="kb-sticky">
+              <Scoreboard match={match} gameNo={gameNo} scorecard={scorecard} />
+              <OverStrip balls={balls} scorecard={scorecard} />
+              {wide ? (
+                <Tabs tabs={MAIN_TABS} selected={mainTab} onSelect={selectMainTab} label="Match sections" idPrefix="match" />
+              ) : (
+                <Tabs tabs={PHONE_TABS} selected={phoneTab} onSelect={selectPhoneTab} label="Match sections" idPrefix="match" />
+              )}
             </div>
-          )}
-          {live.connection === "reconnecting" && (
-            <div className="kb-banner" role="status">
-              <span>Reconnecting. You will get every ball you missed.</span>
-            </div>
-          )}
-          <p className="kb-sr-only" aria-live="polite">
-            {overSummary(balls, scorecard, summaries.summaries)}
-          </p>
-          <div
-            role="tabpanel"
-            id={`match-panel-${tab}`}
-            aria-labelledby={`match-tab-${tab}`}
-            tabIndex={0}
-          >
-            {tab === "live" && (
-              <>
-                <PredictCard gameNo={gameNo} balls={balls} scorecard={scorecard} signedIn={signedIn} predictions={predictions} />
-                <BallFeed balls={balls} commentary={commentary.lines} summaries={summaries.summaries} />
-              </>
+            {live.pause && live.connection !== "reconnecting" && (
+              <div className="kb-banner" role="status">
+                <span>
+                  Paused by the match admin.
+                  {live.pause.resumesAt && ` Play resumes by ${clockTime(live.pause.resumesAt)}.`}
+                </span>
+              </div>
             )}
-            {tab === "scorecard" && <ScorecardTables match={match} scorecard={scorecard} summaries={summaries.summaries} />}
-            {tab === "leaderboard" && (
-              <>
-                {board.error && <ErrorBanner message={board.error.message} onRetry={board.reload} />}
-                {board.loading && <SkeletonRows label="Loading leaderboard" rows={4} />}
-                {board.data && <Leaderboard data={board.data} />}
-              </>
+            {live.connection === "reconnecting" && (
+              <div className="kb-banner" role="status">
+                <span>Reconnecting. You will get every ball you missed.</span>
+              </div>
             )}
-            {tab === "ask" && <AskPanel ask={ask} />}
-            {tab === "chat" && <ChatPanel chat={chat} userId={auth.status === "signedIn" ? auth.user.id : null} />}
+            <p className="kb-sr-only" aria-live="polite">
+              {overSummary(balls, scorecard, summaries.summaries)}
+            </p>
+            {tabPanel(wide ? mainTab : phoneTab)}
           </div>
-        </>
+          {wide && (
+            <aside className="match__side" aria-label="Predict and fans">
+              <PredictCard gameNo={gameNo} balls={balls} scorecard={scorecard} signedIn={signedIn} predictions={predictions} />
+              <Tabs tabs={SIDE_TABS} selected={sideTab} onSelect={selectSideTab} label="Fan sections" idPrefix="match" />
+              {tabPanel(sideTab, true)}
+            </aside>
+          )}
+        </div>
       )}
     </div>
   );

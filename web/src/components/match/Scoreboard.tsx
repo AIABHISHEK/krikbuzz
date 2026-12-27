@@ -59,6 +59,12 @@ export function Scoreboard({ match, gameNo, scorecard }: { match: Match; gameNo:
         </span>
         <span>Run rate {current.runRate.toFixed(2)}</span>
         {chasing?.requiredRunRate != null && <span>Needs {chasing.requiredRunRate.toFixed(2)}</span>}
+        {/* Shown only in the compact board on short screens, where the other team's row is hidden. */}
+        {otherScore && first && (
+          <span className="kb-scoreboard__compact-only">
+            {first.battingTeam} {otherScore}
+          </span>
+        )}
       </div>
       {result ? (
         <p className="kb-scoreboard__chase">
@@ -69,8 +75,8 @@ export function Scoreboard({ match, gameNo, scorecard }: { match: Match; gameNo:
           Need {runs(chasing.runsNeeded)} from {balls(chasing.ballsLeft)}
         </p>
       ) : null}
-      <div className="kb-scoreboard__divider" />
-      <div className="kb-scoreboard__row">
+      <div className="kb-scoreboard__divider kb-scoreboard__full-only" />
+      <div className="kb-scoreboard__row kb-scoreboard__full-only">
         <span className="kb-scoreboard__team kb-scoreboard__team--other">{otherTeam(match, current.battingTeam)}</span>
         <span className={otherScore ? "kb-scoreboard__score-small" : "kb-scoreboard__meta"}>
           {otherScore ?? "Yet to bat"}
