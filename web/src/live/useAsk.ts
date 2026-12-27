@@ -5,10 +5,12 @@ import type { AskResponse } from "../api/types";
 /** Answers kept on screen, newest first. */
 export const MAX_ANSWERS = 5;
 
+/** `spoken`: asked by voice, so the answer is read aloud too. */
+type EntryBase = { id: number; question: string; spoken: boolean };
 export type AskEntry =
-  | { id: number; question: string; status: "pending" }
-  | { id: number; question: string; status: "done"; result: AskResponse }
-  | { id: number; question: string; status: "failed"; message: string };
+  | (EntryBase & { status: "pending" })
+  | (EntryBase & { status: "done"; result: AskResponse })
+  | (EntryBase & { status: "failed"; message: string });
 
 export type AskError = { kind: "rate"; message: string; until: number } | { kind: "other"; message: string };
 
@@ -20,15 +22,15 @@ export function useAsk(matchId: string, now: () => number = Date.now) {
   const pending = entries.some((e) => e.status === "pending");
 
   const ask = useCallback(
-    async (question: string): Promise<boolean> => {
+    async (question: string, { spoken = false }: { spoken?: boolean } = {}): Promise<boolean> => {
       const id = nextId.current++;
       setError(null);
-      setEntries((list) => [{ id, question, status: "pending" as const }, ...list].slice(0, MAX_ANSWERS));
+      setEntries((list) => [{ id, question, spoken, status: "pending" as const }, ...list].slice(0, MAX_ANSWERS));
       const settle = (entry: AskEntry | null) =>
         setEntries((list) => (entry ? list.map((e) => (e.id === id ? entry : e)) : list.filter((e) => e.id !== id)));
       try {
         const result = await apiFetch<AskResponse>(`/api/matches/${encodeURIComponent(matchId)}/ask`, { body: { question } });
-        settle({ id, question, status: "done", result });
+        settle({ id, question, spoken, status: "done", result });
         return true;
       } catch (err) {
         const e = err instanceof ApiError ? err : new ApiError(0, NETWORK_ERROR_MESSAGE);
@@ -44,7 +46,7 @@ export function useAsk(matchId: string, now: () => number = Date.now) {
           setError({ kind: "other", message: e.fieldMessage("question") ?? e.message });
           return false;
         }
-        settle({ id, question, status: "failed", message: e.message });
+        settle({ id, question, spoken, status: "failed", message: e.message });
         return false;
       }
     },

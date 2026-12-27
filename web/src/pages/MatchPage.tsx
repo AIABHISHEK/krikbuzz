@@ -16,6 +16,7 @@ import { Tabs } from "../components/Tabs";
 import { useDocumentTitle } from "../hooks/useDocumentTitle";
 import { useMediaQuery, WIDE_SCREEN } from "../hooks/useMediaQuery";
 import { feedRows } from "../live/feed";
+import { offlineLine } from "../live/offline";
 import { clockTime } from "../live/simulator";
 import { useAsk } from "../live/useAsk";
 import { useChat } from "../live/useChat";
@@ -163,7 +164,7 @@ export function MatchPage() {
         <div className="match__columns">
           <div className="match__main">
             <div className="kb-sticky">
-              <Scoreboard match={match} gameNo={gameNo} scorecard={scorecard} />
+              <Scoreboard match={match} gameNo={gameNo} scorecard={scorecard} saved={live.offline !== null} />
               <OverStrip balls={balls} scorecard={scorecard} />
               {wide ? (
                 <Tabs tabs={MAIN_TABS} selected={mainTab} onSelect={selectMainTab} label="Match sections" idPrefix="match" />
@@ -179,7 +180,12 @@ export function MatchPage() {
                 </span>
               </div>
             )}
-            {live.connection === "reconnecting" && (
+            {live.offline && (
+              <div className="kb-banner" role="status">
+                <span>{offlineLine(scorecard)}</span>
+              </div>
+            )}
+            {live.connection === "reconnecting" && !live.offline && (
               <div className="kb-banner" role="status">
                 <span>Reconnecting. You will get every ball you missed.</span>
               </div>

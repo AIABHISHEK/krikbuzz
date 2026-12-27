@@ -1,6 +1,7 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useCountdown } from "../../hooks/useCountdown";
 import { sourceLine, SUGGESTED_QUESTIONS } from "../../live/ask";
+import { speak, useVoiceInput, voiceErrorText } from "../../live/speech";
 import type { AskEntry, useAsk } from "../../live/useAsk";
 
 const MAX_LENGTH = 200;
@@ -35,10 +36,25 @@ export function AskPanel({ ask, now = Date.now }: { ask: ReturnType<typeof useAs
   const rateLimited = error?.kind === "rate" && waitSeconds > 0;
   const busy = ask.pending || rateLimited;
 
-  async function submit(text: string) {
+  async function submit(text: string, spoken = false) {
     if (!text.trim() || busy) return;
-    if (await ask.ask(text.trim())) setQuestion("");
+    if (await ask.ask(text.trim(), { spoken })) setQuestion("");
   }
+
+  // Voice: what the fan says goes in the box and is asked; its answer is read aloud.
+  const voice = useVoiceInput((text) => {
+    setQuestion(text);
+    void submit(text, true);
+  });
+  // Answers already settled when the panel opens are not read again.
+  const readAloud = useRef(new Set(ask.entries.filter((e) => e.status !== "pending").map((e) => e.id)));
+  useEffect(() => {
+    for (const entry of ask.entries) {
+      if (!entry.spoken || entry.status === "pending" || readAloud.current.has(entry.id)) continue;
+      readAloud.current.add(entry.id);
+      speak(entry.status === "done" ? entry.result.answer : entry.message);
+    }
+  }, [ask.entries]);
   function onSubmit(event: FormEvent) {
     event.preventDefault();
     void submit(question);
@@ -49,7 +65,7 @@ export function AskPanel({ ask, now = Date.now }: { ask: ReturnType<typeof useAs
       ? waitSeconds > 0
         ? `${error.message} Try again in ${waitSeconds} ${waitSeconds === 1 ? "second" : "seconds"}.`
         : null
-      : (error?.message ?? null);
+      : (error?.message ?? (voice.error ? voiceErrorText(voice.error) : null));
 
   return (
     <section className="kb-ask" aria-labelledby="ask-heading">
@@ -77,13 +93,29 @@ export function AskPanel({ ask, now = Date.now }: { ask: ReturnType<typeof useAs
             onChange={(e) => {
               setQuestion(e.target.value);
               if (error && error.kind !== "rate") ask.clearError();
+              voice.clearError();
             }}
           />
+          {voice.supported && (
+            <button
+              className="kb-button kb-button--secondary"
+              type="button"
+              disabled={busy && !voice.listening}
+              onClick={voice.listening ? voice.stop : voice.start}
+            >
+              {voice.listening ? "Stop" : "Speak"}
+            </button>
+          )}
           <button className="kb-button kb-button--primary" type="submit" disabled={busy || !question.trim()}>
             Ask
           </button>
         </div>
       </form>
+      {voice.listening && (
+        <p className="kb-ask__listening" role="status">
+          Listening. Ask your question.
+        </p>
+      )}
       <div className="kb-ask__suggestions" role="group" aria-label="Suggested questions">
         {SUGGESTED_QUESTIONS.map((q) => (
           <button key={q} className="kb-suggestion" type="button" disabled={busy} onClick={() => void submit(q)}>

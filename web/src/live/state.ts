@@ -20,6 +20,10 @@ export interface LiveState {
   /** A game whose stored balls still have to be loaded over REST. */
   loadGame: number | null;
   connection: Connection;
+  /** Set while the screen shows the game saved for offline use, not one loaded from the server. */
+  restoredAt: string | null;
+  /** Reloading from the server after showing saved data: keep the saved game on screen meanwhile. */
+  refreshing: boolean;
 }
 
 export const initialLiveState: LiveState = {
@@ -30,13 +34,16 @@ export const initialLiveState: LiveState = {
   lastSeq: 0,
   loadGame: null,
   connection: "connecting",
+  restoredAt: null,
+  refreshing: false,
 };
 
 export type LiveAction =
   | { type: "match"; match: Match; gameNo: number }
   | { type: "gameBalls"; gameNo: number; balls: BallMessage[] }
   | { type: "ball"; ball: BallMessage }
-  | { type: "connection"; connection: Connection };
+  | { type: "connection"; connection: Connection }
+  | { type: "restore"; match: Match; gameNo: number; balls: BallMessage[]; savedAt: string };
 
 /** Union by seq, in seq order. */
 function merge(a: readonly BallMessage[], b: readonly BallMessage[]): BallMessage[] {
@@ -67,18 +74,38 @@ export function liveReducer(state: LiveState, action: LiveAction): LiveState {
         balls: merge(state.balls.filter(sameGame), state.pending.filter(sameGame)),
         pending: [],
         loadGame: gameNo,
+        restoredAt: null,
+        refreshing: state.restoredAt !== null && state.gameNo === gameNo,
+      };
+    }
+
+    case "restore": {
+      // Only while nothing came from the server: saved data never replaces live data.
+      if (state.gameNo !== null) return state;
+      const sameGame = (b: BallMessage) => b.game_no === action.gameNo;
+      const balls = merge(action.balls.filter(sameGame), state.pending.filter(sameGame));
+      return {
+        ...state,
+        match: action.match,
+        gameNo: action.gameNo,
+        balls,
+        pending: [],
+        lastSeq: maxSeq(balls, state.lastSeq),
+        loadGame: null,
+        restoredAt: action.savedAt,
       };
     }
 
     case "gameBalls": {
       const loadGame = state.loadGame === action.gameNo ? null : state.loadGame;
       // A slow load for a game we already moved past is dropped.
-      if (action.gameNo !== state.gameNo) return { ...state, loadGame };
+      if (action.gameNo !== state.gameNo) return { ...state, loadGame, refreshing: false };
       return {
         ...state,
         balls: merge(state.balls, action.balls),
         lastSeq: maxSeq(action.balls, state.lastSeq),
         loadGame,
+        refreshing: false,
       };
     }
 

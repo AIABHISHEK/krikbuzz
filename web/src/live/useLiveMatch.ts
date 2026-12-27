@@ -10,6 +10,7 @@ import type {
   SimulatorNotice,
   SummaryMessage,
 } from "../api/types";
+import { loadSavedMatch, saveMatch } from "./offline";
 import { initialLiveState, liveReducer } from "./state";
 
 export interface LiveOptions {
@@ -72,10 +73,10 @@ export function useLiveMatch(matchId: string, options: LiveOptions = {}) {
 
   // The socket's callbacks read the latest values through refs, so it is not reopened per ball.
   const paused = simulator?.paused ?? false;
-  const live = useRef({ lastSeq: 0, loaded: false, gameInProgress: false, paused: false });
+  const live = useRef({ lastSeq: 0, loaded: false, gameInProgress: false, paused: false, restored: false });
   useEffect(() => {
-    live.current = { lastSeq: state.lastSeq, loaded: state.gameNo !== null, gameInProgress, paused };
-  }, [state.lastSeq, state.gameNo, gameInProgress, paused]);
+    live.current = { lastSeq: state.lastSeq, loaded: state.gameNo !== null, gameInProgress, paused, restored: state.restoredAt !== null };
+  }, [state.lastSeq, state.gameNo, gameInProgress, paused, state.restoredAt]);
 
   // WebSocket: opened first (live only), so nothing falls between the REST load and the stream.
   useEffect(() => {
@@ -138,6 +139,9 @@ export function useLiveMatch(matchId: string, options: LiveOptions = {}) {
         armStale();
         if (opened) optionsRef.current.onReconnected?.();
         opened = true;
+        // Showing saved data and the server is back: load the match again (this socket
+        // already replays the balls missed since the saved ones).
+        if (live.current.restored) setLoadAttempt((n) => n + 1);
       };
       ws.onmessage = (event: MessageEvent) => {
         armStale();
@@ -207,7 +211,11 @@ export function useLiveMatch(matchId: string, options: LiveOptions = {}) {
       .then(({ match, gameNo }) => dispatch({ type: "match", match, gameNo }))
       .catch((err: unknown) => {
         if (controller.signal.aborted) return;
-        setLoadError({ attempt: loadAttempt, error: toApiError(err) });
+        const error = toApiError(err);
+        // No network: show the game saved last time, if there is one.
+        const saved = error.status === 0 ? loadSavedMatch(matchId) : null;
+        if (saved) dispatch({ type: "restore", match: saved.match, gameNo: saved.gameNo, balls: saved.balls, savedAt: saved.savedAt });
+        setLoadError({ attempt: loadAttempt, error });
       });
     return () => controller.abort();
   }, [matchId, loadAttempt]);
@@ -239,6 +247,12 @@ export function useLiveMatch(matchId: string, options: LiveOptions = {}) {
 
   const reload = useCallback(() => setLoadAttempt((n) => n + 1), []);
 
+  // Save the game on screen for offline use, once it is loaded from the server, and on every ball.
+  const { match, gameNo, balls, restoredAt } = state;
+  useEffect(() => {
+    if (match && gameNo !== null && loadGame === null && restoredAt === null) saveMatch({ match, gameNo, balls });
+  }, [match, gameNo, balls, loadGame, restoredAt]);
+
   return {
     match: state.match,
     gameNo: state.gameNo,
@@ -248,8 +262,11 @@ export function useLiveMatch(matchId: string, options: LiveOptions = {}) {
     /** Set while an admin has paused the match, with when it resumes on its own. */
     pause: simulator?.paused ? { resumesAt: simulator.resumesAt } : null,
     /** The match or the stored balls of the game on screen are still loading. */
-    loading: state.gameNo === null || state.loadGame !== null,
-    error,
+    loading: state.gameNo === null || (state.loadGame !== null && !state.refreshing),
+    // Offline with a saved game: shown instead of the error.
+    error: restoredAt !== null ? null : error,
+    /** Set while the screen shows the game saved for offline use (when it was saved). */
+    offline: restoredAt !== null ? { savedAt: restoredAt } : null,
     notFound,
     reload,
   };

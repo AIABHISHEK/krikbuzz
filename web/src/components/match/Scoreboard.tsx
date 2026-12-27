@@ -10,7 +10,18 @@ function otherTeam(match: Match, team: string) {
 }
 
 /** The match at a glance (design system: Scoreboard). */
-export function Scoreboard({ match, gameNo, scorecard }: { match: Match; gameNo: number; scorecard: Scorecard }) {
+export function Scoreboard({
+  match,
+  gameNo,
+  scorecard,
+  saved = false,
+}: {
+  match: Match;
+  gameNo: number;
+  scorecard: Scorecard;
+  /** Showing the game saved for offline use: not live. */
+  saved?: boolean;
+}) {
   const current: InningsScore | undefined = scorecard.innings.at(-1);
   const first = scorecard.innings[0];
   const { result } = scorecard;
@@ -37,6 +48,8 @@ export function Scoreboard({ match, gameNo, scorecard }: { match: Match; gameNo:
       <div className="kb-scoreboard__status">
         {result ? (
           <span>Result</span>
+        ) : saved ? (
+          <span>Saved</span>
         ) : (
           <span className="kb-live">
             <span className="kb-live__dot" aria-hidden="true" />

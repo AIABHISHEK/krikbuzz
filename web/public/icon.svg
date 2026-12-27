@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Placeholder app icon until there is a logo: a white K on the design system's pitch green. -->
+  <rect width="512" height="512" fill="#1a6641"/>
+  <g fill="#ffffff">
+    <rect x="150" y="124" width="64" height="264"/>
+    <polygon points="200,254 316,124 398,124 200,346"/>
+    <polygon points="252,250 402,388 316,388 206,306"/>
+  </g>
+</svg>

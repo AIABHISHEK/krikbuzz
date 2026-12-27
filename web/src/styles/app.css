@@ -172,6 +172,12 @@ body {
   display: grid;
   gap: var(--space-3);
 }
+.kb-ask__listening {
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--pitch);
+  font-weight: 600;
+}
 .kb-suggestion:disabled {
   cursor: default;
   opacity: 0.6;

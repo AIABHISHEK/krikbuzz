@@ -48,6 +48,8 @@ For AI chat moderation, AI commentary and Ask the match, set `GEMINI_API_KEY` in
 | `npm run seed` | Create or update the admin account |
 | `npm run migrate:down -w server` | Roll back the last migration |
 | `npm run migrate:create -w server <name>` | Generate a new SQL migration |
+| `npm run preview -w web` | Serve the built web app (`web/dist`) on port 4173, with the service worker, proxying the API to port 4000 |
+| `npm run icons -w web` | Regenerate the app icons from `web/public/icon.svg` |
 
 ## Data model
 
@@ -198,4 +200,6 @@ Load test: `npm run loadtest -- --url ws://localhost:4000,ws://localhost:4001 --
 - Admin page (`/admin`, linked in the header for admins): what the demo match is doing, Pause/Resume, speed (fast 0.5 s, normal 2 s, slow 3 s) and Restart game, which asks for confirmation on the page. Refreshes every 3 s. Fans get "Admins only"; the server checks the role on every request anyway.
 - Pause banner: while an admin has paused the match, fans see "Paused by the match admin. Play resumes by 10:05." and the page does not treat the quiet socket as dropped.
 - Reconnect: on a drop the page keeps the last score, shows "Reconnecting", and reconnects with `since=<last seq>`. Waits grow from 1 s to 10 s with random jitter; it reconnects at once when the browser comes back online, and after 15 s without a ball during a live game.
+- Works offline (PWA, production build only): the app can be installed, and a service worker keeps the app's own files so it opens without a network. The app saves the last game shown for each match, and the match list, in `localStorage` as data arrives. Offline, the match screen rebuilds the score and scorecard from the saved balls, says "Saved" instead of "Live", and shows "You're offline. Showing the scorecard saved after 3.4 overs."; the match list says it may be out of date. When the server is back the socket reconnects and the match loads again. API calls and the socket are never served from the cache. Icons are a placeholder "K" until there is a logo.
+- Voice Ask: where the browser has speech recognition (Chrome, Edge, Safari), a Speak button next to the Ask box. What the fan says fills the box and is asked; that answer is read aloud. Typed and tapped questions are not read aloud. Same answers, checks and refusals as typed questions. The browser does the recognition (Chrome sends the audio to Google for it); the app never records or sends audio.
 - Tests: Vitest + Testing Library in jsdom, with `fetch` and `WebSocket` mocked (`npm test -w web`). Tests run on a 390 x 844 phone by default; `setScreen` in `web/test/screen.ts` changes the size. [axe-core](https://github.com/dequelabs/axe-core) checks every page and match tab, on a phone and on desktop, for WCAG 2.2 AA and best-practice issues. Colour contrast needs a real browser and is not checked in jsdom.
