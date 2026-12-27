@@ -9,6 +9,8 @@ import { ChatPanel } from "../components/match/ChatPanel";
 import { Leaderboard } from "../components/match/Leaderboard";
 import { OverStrip } from "../components/match/OverStrip";
 import { PredictCard } from "../components/match/PredictCard";
+import { WicketAlerts } from "../components/match/WicketAlerts";
+import { useWicketAlerts } from "../live/useWicketAlerts";
 import { Scoreboard } from "../components/match/Scoreboard";
 import { ScorecardTables } from "../components/match/ScorecardTables";
 import { EmptyState, ErrorBanner, SkeletonRows } from "../components/Status";
@@ -102,6 +104,7 @@ export function MatchPage() {
   const { state: auth } = useAuth();
   const signedIn = auth.status === "signedIn";
   const predictions = usePredictions(id, live.gameNo, signedIn);
+  const alerts = useWicketAlerts(id, signedIn);
   const board = useLeaderboard(id, live.gameNo, {
     active: showing("leaderboard"),
     // Also changes when the fan signs in or out, so the "You" row updates.
@@ -130,6 +133,7 @@ export function MatchPage() {
         return (
           <>
             {!wide && <PredictCard gameNo={gameNo} balls={balls} scorecard={scorecard} signedIn={signedIn} predictions={predictions} />}
+            {!wide && <WicketAlerts alerts={alerts} signedIn={signedIn} />}
             <BallFeed balls={balls} commentary={commentary.lines} summaries={summaries.summaries} />
           </>
         );
@@ -198,6 +202,7 @@ export function MatchPage() {
           {wide && (
             <aside className="match__side" aria-label="Predict and fans">
               <PredictCard gameNo={gameNo} balls={balls} scorecard={scorecard} signedIn={signedIn} predictions={predictions} />
+              <WicketAlerts alerts={alerts} signedIn={signedIn} />
               <Tabs tabs={SIDE_TABS} selected={sideTab} onSelect={selectSideTab} label="Fan sections" idPrefix="match" />
               {tabPanel(sideTab, true)}
             </aside>

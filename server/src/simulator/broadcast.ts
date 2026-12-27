@@ -9,10 +9,20 @@ import type { BallBus } from "../realtime/bus.js";
  */
 export function broadcastBalls(
   simulator: { on(event: "ball", listener: (row: BallRow, score: ScoreAfter) => void): unknown },
-  { bus, commentary }: { bus: BallBus; commentary: Pick<CommentaryService, "handle"> },
+  {
+    bus,
+    commentary,
+    alerts,
+  }: {
+    bus: BallBus;
+    commentary: Pick<CommentaryService, "handle">;
+    /** Wicket alerts, sent after the ball (none when push is off). */
+    alerts?: { handle(row: BallRow, score: ScoreAfter): void };
+  },
 ): void {
   simulator.on("ball", (row, score) => {
     bus.publish(toBallMessage(row));
     commentary.handle(row, score);
+    alerts?.handle(row, score);
   });
 }

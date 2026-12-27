@@ -25,6 +25,9 @@ const env = {
   GEMINI_API_KEY: "",
   // The app under test runs as one server (in memory) unless a test wires Redis in itself.
   REDIS_URL: "",
+  // Wicket alerts off unless a test passes its own keys and push service.
+  VAPID_PUBLIC_KEY: "",
+  VAPID_PRIVATE_KEY: "",
   TEST_REDIS_URL: testRedisUrl,
 };
 

@@ -29,6 +29,8 @@ In a second terminal:
 npm run dev:web    # Web app on http://localhost:5173 (proxies /api and /ws to the API)
 ```
 
+For wicket alerts, add VAPID keys to `.env` (see Wicket alerts) and open the production build (`npm run build -w web`, then `npm run preview -w web`, port 4173): the development server has no service worker.
+
 For AI chat moderation, AI commentary and Ask the match, set `GEMINI_API_KEY` in `.env` (from Google AI Studio). Without it, chat is moderated by the word filter alone, commentary uses template lines, and Ask answers only its suggested questions. `GEMINI_MODEL` defaults to `gemini-3.5-flash-lite`.
 
 ## Scripts
@@ -53,7 +55,7 @@ For AI chat moderation, AI commentary and Ask the match, set `GEMINI_API_KEY` in
 
 ## Data model
 
-`users`, `matches`, `balls`, `predictions`, `chat_messages`, `commentary`, `innings_summaries` (Postgres, migrations in `server/migrations/`).
+`users`, `matches`, `balls`, `predictions`, `chat_messages`, `commentary`, `innings_summaries`, `push_subscriptions` (Postgres, migrations in `server/migrations/`).
 
 - `balls` key is `(match_id, seq)`: the replay key for reconnecting clients.
 - `predictions` are unique per `(user, match, game, innings, over)`: one prediction per fan per over.
@@ -112,6 +114,10 @@ The server drives an always-live match with id `demo`: fictional teams (Coastal 
 | GET, POST | `/api/matches/:id/simulate` | Admin only. Simulator status, and pause, resume, speed or restart (see Admin controls) |
 | POST | `/api/matches/:id/ask` | Anyone (token optional). `{question}` (1-200 characters) returns `{answer, refused, source, asOf}` about the current game. 429 over the limit (`retryAfter`, `Retry-After`) |
 | GET | `/api/matches/:id/commentary?since=<seq>&game=<n>` | `{commentary,hasMore}`: one line per ball (`seq`, `text`, `source` `ai` or `template`) for balls after since, oldest first, at most 1000. Optional `game` |
+| GET | `/api/push/key` | `{publicKey}` for Web Push; 404 when wicket alerts are off on the server |
+| POST | `/api/matches/:id/push` | Fan. `{subscription}` (the browser's `PushSubscription` as JSON) turns on wicket alerts for this match in this browser: 201 new, 200 again. 400 if the endpoint is not a known push service |
+| DELETE | `/api/matches/:id/push` | Fan. `{endpoint}` turns them off for this match. 204 |
+| DELETE | `/api/push` | Fan. `{endpoint}` turns off this browser's alerts for every match (used on log out). 204 |
 | GET | `/api/matches/:id/summaries?game=<n>` | `{game,summaries}`: one summary per finished innings (`innings`, `summary`, 3 `highlights`, `source` `ai` or `template`), 1st innings first. Optional `game` (default: current) |
 
 Auth: `Authorization: Bearer <token>`. Roles `fan` and `admin` are checked on the server against the database on every request.
@@ -159,6 +165,14 @@ Match reads are public (no token). Each ball has `"type":"ball"` and an increasi
 - One summary per innings, stored in `innings_summaries`; the first one written wins. Only the server running the simulator writes them; one that takes over writes any of the current game the old one missed.
 - Fans get them over the WebSocket with `summary=1`, or from `GET /summaries`.
 
+## Wicket alerts
+
+- Push notifications for wickets with the standard Web Push protocol: no extra service or account. Each browser's own push service delivers them (Google's for Chrome and Edge, Mozilla's for Firefox, Apple's for Safari). Messages are encrypted for the browser, so the push service cannot read them.
+- Setup: `npx web-push generate-vapid-keys` (from `server/`), then put the two keys in `.env` as `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY`. Without them alerts are off: `GET /api/push/key` answers 404 and the web app hides the toggle. `VAPID_SUBJECT` is the contact address the push services see (default `mailto:admin@example.com`).
+- On each wicket, the server running the simulator sends "Wicket: Dev Marlow" / "Leg before wicket, Kiran Holt. Coastal Cyclones 28/4 after 4.3 overs." to every subscription of the match, after the ball has gone out, 10 at a time. The text is built from the ball (no AI). It logs one line per wicket: `Wicket alert for demo: sent 3 of 3`.
+- Each alert lives 60 s at the push service (`PUSH_TTL_SECONDS`; a late wicket is old news), is sent with high urgency, and replaces an unread alert for the same match. Failed sends are not retried. A subscription the push service reports gone (404 or 410) is deleted.
+- Subscriptions may only point at the known push services (`PUSH_ALLOWED_HOSTS`), so the server never sends requests to other hosts.
+
 ## Scaling: two or more servers
 
 With `REDIS_URL` set, any number of servers can run behind a load balancer. Without it, everything stays in one process.
@@ -202,4 +216,5 @@ Load test: `npm run loadtest -- --url ws://localhost:4000,ws://localhost:4001 --
 - Reconnect: on a drop the page keeps the last score, shows "Reconnecting", and reconnects with `since=<last seq>`. Waits grow from 1 s to 10 s with random jitter; it reconnects at once when the browser comes back online, and after 15 s without a ball during a live game.
 - Works offline (PWA, production build only): the app can be installed, and a service worker keeps the app's own files so it opens without a network. The app saves the last game shown for each match, and the match list, in `localStorage` as data arrives. Offline, the match screen rebuilds the score and scorecard from the saved balls, says "Saved" instead of "Live", and shows "You're offline. Showing the scorecard saved after 3.4 overs."; the match list says it may be out of date. When the server is back the socket reconnects and the match loads again. API calls and the socket are never served from the cache. Icons are a placeholder "K" until there is a logo.
 - Voice Ask: where the browser has speech recognition (Chrome, Edge, Safari), a Speak button next to the Ask box. What the fan says fills the box and is asked; that answer is read aloud. Typed and tapped questions are not read aloud. Same answers, checks and refusals as typed questions. The browser does the recognition (Chrome sends the audio to Google for it); the app never records or sends audio.
+- Wicket alerts (production build only, it needs the service worker): a "Wicket alerts" row under Predict, on the Live tab on phones and in the side column on desktop. "Turn on" asks the browser for notification permission only then, subscribes and tells the server; "Turn off" stops alerts for that match. Signed-out fans get "Log in to turn on"; if notifications are blocked the row says how to allow them. Hidden where the browser has no Web Push. Log out turns off that browser's alerts for every match. Tapping an alert opens the match, or focuses it if it is open. On iPhone and iPad, Web Push works only once the app is added to the Home Screen (iOS 16.4 or later). Browsers allow push only on HTTPS sites (and localhost).
 - Tests: Vitest + Testing Library in jsdom, with `fetch` and `WebSocket` mocked (`npm test -w web`). Tests run on a 390 x 844 phone by default; `setScreen` in `web/test/screen.ts` changes the size. [axe-core](https://github.com/dequelabs/axe-core) checks every page and match tab, on a phone and on desktop, for WCAG 2.2 AA and best-practice issues. Colour contrast needs a real browser and is not checked in jsdom.

@@ -35,6 +35,8 @@ const pwa = VitePWA({
     // Every page is the app; the API and the socket always go to the network.
     navigateFallback: "/index.html",
     navigateFallbackDenylist: [/^\/api\//, /^\/ws/],
+    // Wicket alerts: shows the server's push messages (public/push-sw.js).
+    importScripts: ["push-sw.js"],
   },
 });
 

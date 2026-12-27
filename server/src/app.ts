@@ -11,6 +11,7 @@ import { config } from "./config.js";
 import { matchesRouter } from "./matches/routes.js";
 import { HttpError } from "./http/errors.js";
 import { predictionsRouter } from "./predictions/routes.js";
+import { matchPushRouter, pushRouter, type PushDeps } from "./push/routes.js";
 import { InMemoryChatBus } from "./realtime/chatBus.js";
 import { simulatorRouter, type SimulatorDeps } from "./simulator/routes.js";
 import { summaryRouter } from "./summary/routes.js";
@@ -21,6 +22,8 @@ export interface AppDeps {
   ask?: Partial<AskDeps>;
   /** Without it, no match has a simulator on this server (POST /simulate answers 404). */
   simulator?: SimulatorDeps;
+  /** Default: from config (off without VAPID keys). */
+  push?: PushDeps;
 }
 
 function chatDeps(given: Partial<ChatDeps> = {}): ChatDeps {
@@ -62,13 +65,16 @@ export function createApp(deps: AppDeps = {}): Express {
     res.json({ status: "ok" });
   });
 
+  const push = deps.push ?? { publicKey: config.push.publicKey && config.push.privateKey ? config.push.publicKey : null, allowedHosts: config.push.allowedHosts };
   app.use("/api/auth", authRouter);
+  app.use("/api/push", pushRouter(push));
   app.use("/api/matches", matchesRouter);
   app.use("/api/matches/:id", predictionsRouter);
   app.use("/api/matches/:id", chatRouter(chatDeps(deps.chat)));
   app.use("/api/matches/:id", commentaryRouter);
   app.use("/api/matches/:id", summaryRouter);
   app.use("/api/matches/:id", askRouter(askDeps(deps.ask)));
+  app.use("/api/matches/:id", matchPushRouter(push));
   app.use("/api/matches/:id", simulatorRouter(deps.simulator ?? { controlFor: () => null }));
 
   // Unknown routes get a JSON 404 instead of Express's HTML page.

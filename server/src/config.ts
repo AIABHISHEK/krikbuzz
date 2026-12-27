@@ -60,6 +60,22 @@ export const config = {
     // Gemini's free tier allows 15 requests a minute per key, shared with chat moderation and Ask.
     aiPerMinute: intFromEnv("COMMENTARY_AI_PER_MINUTE", 6),
   },
+  push: {
+    // Wicket alerts (Web Push). Off unless both keys are set: npx web-push generate-vapid-keys.
+    publicKey: process.env.VAPID_PUBLIC_KEY ?? "",
+    privateKey: process.env.VAPID_PRIVATE_KEY ?? "",
+    // Sent to the browsers' push services as a contact; not shown to fans.
+    subject: process.env.VAPID_SUBJECT || "mailto:admin@example.com",
+    // A wicket is old news after a minute: the push service drops it if not delivered by then.
+    ttlSeconds: intFromEnv("PUSH_TTL_SECONDS", 60),
+    concurrency: intFromEnv("PUSH_CONCURRENCY", 10),
+    // Subscriptions may only point at these push services (the server sends to that URL).
+    allowedHosts: (process.env.PUSH_ALLOWED_HOSTS ||
+      "fcm.googleapis.com,*.push.services.mozilla.com,*.notify.windows.com,*.push.apple.com")
+      .split(",")
+      .map((h) => h.trim())
+      .filter(Boolean),
+  },
   summary: {
     // Two summaries a game; "off" uses template summaries only.
     ai: process.env.SUMMARY_AI !== "off",

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 import { ApiError, apiFetch } from "../api/client";
 import type { AuthResponse, User } from "../api/types";
 import { AuthContext, type AuthState, type AuthValue } from "./context";
+import { turnOffAllAlerts } from "../live/push";
 import { clearToken, getToken, setToken } from "./tokenStorage";
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -51,8 +52,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const logout = useCallback(() => {
+    const token = getToken();
     clearToken();
     setState({ status: "signedOut" });
+    // Wicket alerts on this browser belong to the fan logging out.
+    if (token) void turnOffAllAlerts(token);
   }, []);
 
   const value = useMemo<AuthValue>(() => ({ state, login, signup, logout }), [state, login, signup, logout]);

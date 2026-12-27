@@ -1,5 +1,5 @@
 // Words and labels for balls, as the design system's OverStrip and BallFeed specify.
-import { ballLabel, totalRuns, type Ball, type WicketKind } from "@scoring";
+import { ballLabel, totalRuns, type Ball } from "@scoring";
 
 export type ChipKind = "dot" | "run" | "four" | "six" | "wicket" | "extra";
 
@@ -62,20 +62,5 @@ export function overBall(ball: Ball): string {
   return `${ball.over_no}.${ball.ball_in_over + 1}`;
 }
 
-/** "Bowled by Sami Frost", "Caught off Ravi Thorne", "Run out". */
-export function dismissalText(kind: WicketKind, bowler: string): string {
-  switch (kind) {
-    case "bowled":
-      return `Bowled by ${bowler}`;
-    case "caught":
-      return `Caught off ${bowler}`;
-    case "lbw":
-      return `Leg before wicket, ${bowler}`;
-    case "stumped":
-      return `Stumped off ${bowler}`;
-    case "hit wicket":
-      return `Hit wicket off ${bowler}`;
-    case "run out":
-      return "Run out";
-  }
-}
+/** Shared with the server's wicket alerts. */
+export { dismissalText } from "@scoring";

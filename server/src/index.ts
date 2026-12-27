@@ -7,6 +7,7 @@ import { closeDb } from "./db.js";
 import { memoryTransport, redisTransport } from "./realtime/transport.js";
 import { connectRedis } from "./redis/connection.js";
 import { attachHub } from "./realtime/hub.js";
+import { WicketAlerts, webPushTransport } from "./push/alerts.js";
 import { broadcastBalls } from "./simulator/broadcast.js";
 import { createDemoSimulator } from "./simulator/demo.js";
 import { wireSimulator } from "./simulator/endpoint.js";
@@ -49,6 +50,16 @@ const commentary = new CommentaryService({
   publish: (line) => commentaryBus.publish(line),
 });
 
+// Wicket alerts: only the server running the simulator sends them, after each ball goes out.
+const alerts =
+  config.push.publicKey && config.push.privateKey
+    ? new WicketAlerts({
+        send: webPushTransport(config.push),
+        allowedHosts: config.push.allowedHosts,
+        concurrency: config.push.concurrency,
+      })
+    : null;
+
 const summaries = new SummaryService({
   writer: config.summary.ai && gemini.apiKey ? new GeminiSummaryWriter(gemini.apiKey, gemini.model, config.summary.timeoutMs) : null,
   roster: DEMO_TEAMS.flatMap((team) => team.players),
@@ -58,7 +69,7 @@ const summaries = new SummaryService({
 
 // The simulator emits a ball only after it is committed, so the hub can always replay it.
 if (simulator) {
-  broadcastBalls(simulator, { bus, commentary });
+  broadcastBalls(simulator, alerts ? { bus, commentary, alerts } : { bus, commentary });
   // After the innings' last ball has gone out; the summary follows when ready.
   simulator.on("inningsEnd", (end) => summaries.handle(end));
   // A new leader writes any summary the old one did not get to (an innings that ended just before it stopped).
@@ -72,6 +83,7 @@ if (simulator) {
 server.listen(config.port, () => {
   const shared = link ? `shared through Redis as ${link.instanceId}` : "single server, no Redis";
   console.log(`Krikbuzz server listening on http://localhost:${config.port} (WebSocket at /ws, ${shared})`);
+  if (!alerts) console.log("Wicket alerts: off (no VAPID keys)");
   simulator?.run();
 });
 
@@ -80,6 +92,7 @@ async function shutdown(signal: string) {
   wiring?.control.close();
   await simulator?.stop().catch((err) => console.error("Simulator stop failed:", err));
   await commentary.idle().catch((err) => console.error("Commentary drain failed:", err));
+  await alerts?.idle().catch((err) => console.error("Wicket alerts drain failed:", err));
   await summaries.idle().catch((err) => console.error("Summary drain failed:", err));
   await hub.close().catch((err) => console.error("WebSocket hub close failed:", err));
   await link?.close();

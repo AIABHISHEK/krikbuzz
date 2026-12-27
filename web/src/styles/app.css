@@ -151,6 +151,39 @@ body {
 .match .kb-predict {
   border-bottom: 1px solid var(--line);
 }
+/* Wicket alerts: one row under Predict, quiet so it never competes with the match. */
+.kb-alerts {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--line);
+}
+.kb-alerts__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.kb-alerts__title {
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 600;
+}
+.kb-alerts__text {
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--ink-muted);
+}
+.kb-alerts .kb-button {
+  flex-shrink: 0;
+}
+.kb-alerts__error {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--ball-tint);
+  font-size: 14px;
+  line-height: 20px;
+}
 /* Chat: tall enough that the composer reaches the bottom of the screen even with few
    messages, and sticky so it stays there while the page scrolls. */
 .chat {
