@@ -4,8 +4,8 @@ import type { SimulatorStatus } from "../api/types";
 /** The speeds offered; the server accepts 500 ms to 3 s between balls. */
 export const SPEEDS = [
   { label: "Fast", detail: "every 0.5 s", intervalMs: 500 },
-  { label: "Normal", detail: "every 2 s", intervalMs: 2000 },
-  { label: "Slow", detail: "every 3 s", intervalMs: 3000 },
+  { label: "Quick", detail: "every 2 s", intervalMs: 2000 },
+  { label: "Normal", detail: "every 3 s", intervalMs: 3000 },
 ] as const;
 
 /** "10:05", in the viewer's own time zone. */

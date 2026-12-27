@@ -16,9 +16,10 @@ services:
         value: "24"
       - key: NODE_ENV
         value: production
-      # Render's proxy sits in front of the app: one hop.
+      # Two proxies sit in front of the app (Cloudflare, then Render's load balancer),
+      # so the fan's IP is the third address from the right in X-Forwarded-For.
       - key: TRUST_PROXY
-        value: "1"
+        value: "2"
       - key: JWT_SECRET
         generateValue: true
       - key: DATABASE_URL

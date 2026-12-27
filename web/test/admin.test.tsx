@@ -18,7 +18,7 @@ const playing: SimulatorStatus = {
   leader: true,
   paused: false,
   resumesAt: null,
-  intervalMs: 2000,
+  intervalMs: 3000,
   gameNo: 12,
   innings: 2,
   score: "34/2",
@@ -84,7 +84,7 @@ describe("Admin page", () => {
     });
     renderApp("/admin");
     expect(await panelStatus()).toHaveTextContent(
-      "Playing, a ball every 2 seconds. Game 12, 2nd innings: 34/2 after 2.2 overs.",
+      "Playing, a ball every 3 seconds. Game 12, 2nd innings: 34/2 after 2.2 overs.",
     );
     await userEvent.click(screen.getByRole("button", { name: "Pause" }));
     expect(await screen.findByRole("button", { name: "Resume" })).toBeEnabled();
@@ -180,10 +180,10 @@ describe("Pause banner on the match page", () => {
 describe("statusLine", () => {
   it("says when a game is over", () => {
     expect(statusLine({ ...playing, gameOver: true })).toBe(
-      "Playing, a ball every 2 seconds. Game 12 is over; the next one starts in a moment.",
+      "Playing, a ball every 3 seconds. Game 12 is over; the next one starts in a moment.",
     );
     expect(statusLine({ ...playing, overs: "1.0", innings: 1 })).toBe(
-      "Playing, a ball every 2 seconds. Game 12, 1st innings: 34/2 after 1 over.",
+      "Playing, a ball every 3 seconds. Game 12, 1st innings: 34/2 after 1 over.",
     );
   });
 });

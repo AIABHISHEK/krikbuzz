@@ -2,6 +2,8 @@
 
 A real-time cricket match centre: live scoreboard, ball-by-ball feed, over predictions with a leaderboard, fan chat with AI moderation, AI commentary and "Ask the match".
 
+Live: https://krikbuzz-urcc.onrender.com (free Render instance: after a quiet spell it takes a moment to wake, and the demo match continues from where it stopped).
+
 
 ## Structure
 
@@ -67,10 +69,10 @@ For AI chat moderation, AI commentary and Ask the match, set `GEMINI_API_KEY` in
 
 The server drives an always-live match with id `demo`: fictional teams (Coastal Cyclones vs Highland Hawks) and fictional players, 5 overs a side.
 
-- One ball every 2 s (`SIM_INTERVAL_MS`). After a result, the next game starts 2 s later (`SIM_GAP_MS`), forever.
+- One ball every 3 s (`SIM_INTERVAL_MS`), the slowest the brief allows ("at least one ball every 3 seconds"). The 2nd innings starts one ball gap after the 1st ends; after a result, the next game starts 3 s later (`SIM_GAP_MS`), forever.
 - Each ball is committed to Postgres with the next `seq` before it is broadcast; `seq` never restarts across games (`game_no` does).
 - A restart resumes the same game from the stored balls.
-- Only one server instance drives the match (Postgres advisory lock); the others try to take over every second (`SIM_LOCK_RETRY_MS`). A new leader keeps the beat from the last stored ball, so a takeover leaves a gap of about 2.5 s at most.
+- Only one server instance drives the match (Postgres advisory lock); the others try to take over every second (`SIM_LOCK_RETRY_MS`). A new leader keeps the beat from the last stored ball, so a takeover leaves a gap of about 4 s at most (one ball gap plus one retry).
 - Set `SIMULATOR_ENABLED=false` to turn it off.
 
 ### Admin controls
@@ -202,7 +204,7 @@ Load test: `npm run loadtest -- --url ws://localhost:4000,ws://localhost:4001 --
 ## Production and deploy
 
 - In production (`NODE_ENV=production`) the server also serves the built web app from `web/dist` (`WEB_DIST` to change it), so the app, API and WebSocket share one origin, which the service worker and push need. Every page that is not `/api` or `/ws` gets `index.html`. Files under `assets/` have hashed names and are cached for a year; `index.html`, `sw.js` and the manifest are checked on every load.
-- Behind a proxy or load balancer, set `TRUST_PROXY` (a number of proxy hops, e.g. `1`) so the Ask limit for signed-out fans sees each fan's IP, not the proxy's.
+- Behind a proxy or load balancer, set `TRUST_PROXY` (a number of proxy hops: `2` on Render, which has Cloudflare and its load balancer in front) so the Ask limit for signed-out fans sees each fan's IP, not the proxy's.
 - Production refuses a weak `JWT_SECRET` (under 32 characters) and seeding refuses the default admin password.
 
 ### Render
@@ -256,7 +258,7 @@ The Blueprint uses free plans. A free web service sleeps when idle, so the demo 
 - Innings summary: a card in the ball feed where the innings ended ("Innings break", under the break note, or at the top until the next ball) and at the top after the last ball ("Result"). The Scorecard tab shows each finished innings' summary under its tables. Screen readers hear it once, in place of that over's summary. Summaries load from `GET /summaries` and again after a reconnect; if they fail to load, the page works without them.
 - Ask tab: question box, suggested questions (tap to ask), and the last 5 answers, newest first, each with what it came from ("From this game's scorecard, after 3.4 overs."). Refusals have their own style; a skeleton shows while waiting; answers are announced politely to screen readers. On phones under 400px the tabs use tighter padding so all five fit.
 - Chat tab: messages with the composer pinned at the bottom; a refused message keeps its text (countdown for 429, rules note for 422). After a reconnect, missed messages are read with `?after=<last id>`.
-- Admin page (`/admin`, linked in the header for admins): what the demo match is doing, Pause/Resume, speed (fast 0.5 s, normal 2 s, slow 3 s) and Restart game, which asks for confirmation on the page. Refreshes every 3 s. Fans get "Admins only"; the server checks the role on every request anyway.
+- Admin page (`/admin`, linked in the header for admins): what the demo match is doing, Pause/Resume, speed (fast 0.5 s, quick 2 s, normal 3 s) and Restart game, which asks for confirmation on the page. Refreshes every 3 s. Fans get "Admins only"; the server checks the role on every request anyway.
 - Pause banner: while an admin has paused the match, fans see "Paused by the match admin. Play resumes by 10:05." and the page does not treat the quiet socket as dropped.
 - Reconnect: on a drop the page keeps the last score, shows "Reconnecting", and reconnects with `since=<last seq>`. Waits grow from 1 s to 10 s with random jitter; it reconnects at once when the browser comes back online, and after 15 s without a ball during a live game.
 - Works offline (PWA, production build only): the app can be installed, and a service worker keeps the app's own files so it opens without a network. The app saves the last game shown for each match, and the match list, in `localStorage` as data arrives. Offline, the match screen rebuilds the score and scorecard from the saved balls, says "Saved" instead of "Live", and shows "You're offline. Showing the scorecard saved after 3.4 overs."; the match list says it may be out of date. When the server is back the socket reconnects and the match loads again. API calls and the socket are never served from the cache. Icons are a placeholder "K" until there is a logo.

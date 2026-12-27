@@ -99,15 +99,15 @@ export const config = {
   },
   simulator: {
     enabled: process.env.SIMULATOR_ENABLED !== "false",
-    // The brief requires at least one ball every 3 seconds.
-    intervalMs: intFromEnv("SIM_INTERVAL_MS", 2000),
+    // The brief requires at least one ball every 3 seconds: 3 s is the slowest allowed.
+    intervalMs: intFromEnv("SIM_INTERVAL_MS", 3000),
     demoOvers: intFromEnv("DEMO_OVERS", 5),
-    // Kept under 3 s too, so the "a ball at least every 3 s" rule holds across games.
-    gapBetweenGamesMs: intFromEnv("SIM_GAP_MS", 2000),
+    // At most 3 s too, so the "a ball at least every 3 s" rule holds across games.
+    gapBetweenGamesMs: intFromEnv("SIM_GAP_MS", 3000),
     // An admin pause ends on its own after this long, so the demo never stays stopped.
     autoResumeMs: intFromEnv("SIM_AUTO_RESUME_MS", 5 * 60_000),
-    // How often a server that is not leading tries to take over. With a 2 s ball, a 1 s retry
-    // keeps the longest gap at a failover near 3 s.
+    // How often a server that is not leading tries to take over. A new leader keeps the beat
+    // from the last stored ball, so a failover adds at most about one retry to the gap.
     lockRetryMs: intFromEnv("SIM_LOCK_RETRY_MS", 1000),
   },
 } as const;
