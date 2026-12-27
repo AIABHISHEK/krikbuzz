@@ -1,0 +1,54 @@
+# Render Blueprint: the app (API, WebSocket and web app on one origin), Postgres and Redis.
+# New > Blueprint in the Render dashboard, pick this repo, then fill in the values marked
+# sync: false. Free instances sleep when idle (the demo match pauses until someone visits);
+# use a paid plan for the web service to keep it live.
+services:
+  - type: web
+    name: krikbuzz
+    runtime: node
+    plan: free
+    # Dev dependencies are needed to build (TypeScript, Vite) and to seed (tsx).
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm run migrate && npm run seed && npm run start -w server
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: NODE_ENV
+        value: production
+      # Render's proxy sits in front of the app: one hop.
+      - key: TRUST_PROXY
+        value: "1"
+      - key: JWT_SECRET
+        generateValue: true
+      - key: DATABASE_URL
+        fromDatabase:
+          name: krikbuzz-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: krikbuzz-redis
+          property: connectionString
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: VAPID_PUBLIC_KEY
+        sync: false
+      - key: VAPID_PRIVATE_KEY
+        sync: false
+
+  - type: keyvalue
+    name: krikbuzz-redis
+    plan: free
+    # Reachable only from this account's services.
+    ipAllowList: []
+
+databases:
+  - name: krikbuzz-db
+    plan: free
+    databaseName: krikbuzz
+    user: krikbuzz

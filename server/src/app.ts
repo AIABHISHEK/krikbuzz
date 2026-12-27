@@ -10,6 +10,7 @@ import { commentaryRouter } from "./commentary/routes.js";
 import { config } from "./config.js";
 import { matchesRouter } from "./matches/routes.js";
 import { HttpError } from "./http/errors.js";
+import { webApp } from "./http/web.js";
 import { predictionsRouter } from "./predictions/routes.js";
 import { matchPushRouter, pushRouter, type PushDeps } from "./push/routes.js";
 import { InMemoryChatBus } from "./realtime/chatBus.js";
@@ -24,6 +25,17 @@ export interface AppDeps {
   simulator?: SimulatorDeps;
   /** Default: from config (off without VAPID keys). */
   push?: PushDeps;
+  /** Folder of the built web app to serve; default from config (production only). */
+  webDist?: string;
+  /** Express "trust proxy"; default from config. */
+  trustProxy?: string;
+}
+
+/** "1" counts hops, "true" trusts all, anything else is a list of addresses or names. */
+export function trustProxyValue(raw: string): boolean | number | string {
+  if (raw === "true") return true;
+  if (raw === "false" || raw === "") return false;
+  return /^\d+$/.test(raw) ? Number(raw) : raw;
 }
 
 function chatDeps(given: Partial<ChatDeps> = {}): ChatDeps {
@@ -59,6 +71,7 @@ export function createApp(deps: AppDeps = {}): Express {
   const app = express();
 
   app.disable("x-powered-by");
+  app.set("trust proxy", trustProxyValue(deps.trustProxy ?? config.trustProxy));
   app.use(express.json({ limit: "16kb" }));
 
   app.get("/api/health", (_req, res) => {
@@ -76,6 +89,9 @@ export function createApp(deps: AppDeps = {}): Express {
   app.use("/api/matches/:id", askRouter(askDeps(deps.ask)));
   app.use("/api/matches/:id", matchPushRouter(push));
   app.use("/api/matches/:id", simulatorRouter(deps.simulator ?? { controlFor: () => null }));
+
+  const web = webApp(deps.webDist ?? config.webDist);
+  if (web) app.use(web);
 
   // Unknown routes get a JSON 404 instead of Express's HTML page.
   app.use((_req, res) => {

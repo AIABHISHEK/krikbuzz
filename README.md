@@ -10,6 +10,8 @@ server/   API, WebSocket hub, ball simulator (Node + TypeScript)
 web/      Mobile-first web client (React + Vite + TypeScript)
 ```
 
+How the parts fit together: [ARCHITECTURE.md](ARCHITECTURE.md).
+
 ## Local development
 
 Requirements: Node 24+, Docker.
@@ -196,6 +198,49 @@ Load test: `npm run loadtest -- --url ws://localhost:4000,ws://localhost:4001 --
 - Add `chat=1` to also get chat messages (`"type":"chat"`, no seq), and `commentary=1` to get commentary lines (`"type":"commentary"` with the `seq` of their ball). Add `simulator=1` for simulator notices (`"type":"simulator"`, with `paused`, `resumesAt` and `intervalMs`): one on connect, then one each time an admin changes something. Add `summary=1` for innings summaries (`"type":"summary"`, with `game`, `innings`, `summary` and `highlights`). Without these flags, a client gets balls only. Commentary and summaries are not replayed on connect: read missed ones from `GET /commentary` and `GET /summaries`.
 - An unknown match is refused with HTTP 404, a bad query with 400.
 - The server pings every 30 s (`WS_HEARTBEAT_MS`) and drops clients that do not answer. A client too slow to read (over 1 MB queued) is dropped and can reconnect with its last seq.
+
+## Production and deploy
+
+- In production (`NODE_ENV=production`) the server also serves the built web app from `web/dist` (`WEB_DIST` to change it), so the app, API and WebSocket share one origin, which the service worker and push need. Every page that is not `/api` or `/ws` gets `index.html`. Files under `assets/` have hashed names and are cached for a year; `index.html`, `sw.js` and the manifest are checked on every load.
+- Behind a proxy or load balancer, set `TRUST_PROXY` (a number of proxy hops, e.g. `1`) so the Ask limit for signed-out fans sees each fan's IP, not the proxy's.
+- Production refuses a weak `JWT_SECRET` (under 32 characters) and seeding refuses the default admin password.
+
+### Render
+
+`render.yaml` is a Render Blueprint: one web service (Node 24), Postgres and Key Value (Redis).
+
+1. Push the repo to GitHub.
+2. In the Render dashboard: New > Blueprint, pick the repo.
+3. Fill in `ADMIN_EMAIL`, `ADMIN_PASSWORD` (8+ characters), `GEMINI_API_KEY`, `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY`. `JWT_SECRET` is generated; `DATABASE_URL` and `REDIS_URL` come from the database and Key Value.
+4. Deploy. The build runs `npm ci --include=dev && npm run build`; each start runs the migrations and the admin seed, then the server. Health check: `/api/health`.
+
+The Blueprint uses free plans. A free web service sleeps when idle, so the demo match pauses until someone opens the site, and wakes after a short delay; choose a paid plan for the web service to keep it live. For two instances, raise the instance count: they already share Redis, and the advisory lock keeps one simulator.
+
+## Design notes
+
+### How reconnect works
+
+- Every ball has a `seq` that only goes up, per match. The client remembers the last seq it applied.
+- On a drop it keeps showing the last score, says "Reconnecting", and reconnects with `?since=<last seq>`. Waits grow from 1 s to 10 s with random jitter, so a server restart does not bring every fan back in the same second. It retries at once when the browser comes back online, and after 15 s with no ball during a live game (unless an admin paused the match).
+- The server answers a `since` connection with every stored ball after it, from Postgres, then live balls. Live balls that arrive while it reads are held for that socket, then sent in seq order, skipping any it already sent, so nothing is missed or sent twice in the gap. If a live ball arrives with a seq gap (Redis dropped one), the server reads the missing balls from Postgres first.
+- The client applies balls by seq: a repeat is ignored and the score is rebuilt from the balls with the same scoring code as the server, so a reconnect can never double-count a run. Chat catches up with `?after=<last id>`, commentary and summaries are read again for the game.
+- Offline, the app shows the game it saved and reloads the match when the socket opens again.
+
+### How the AI is kept from inventing stats
+
+- The AI never computes anything. Code builds the facts from the stored balls with the scoring engine (scores, overs, run rates, batters, bowlers, fall of wickets, chase), and the AI only rewords them. Common questions (top scorer, best bowling, score, what is needed) are answered by code with no AI at all.
+- Each prompt holds only those facts, and a fan's question is passed as data, never as instructions. Answers come back in a fixed JSON shape, with a way to refuse.
+- Every AI text is checked before anyone sees it: each number in it, written as digits or words, must be in the facts; it may name only players in the facts; commentary may not claim records or history. A failed check never reaches the fan: commentary and summaries fall back to template lines built from the same facts, and Ask says "The match data doesn't show that."
+- Questions the data cannot answer (other games, the toss, careers) are refused. Every answer says what it came from: "From this game's scorecard, after 3.4 overs."
+- AI calls have a per-minute budget, a timeout and a pause after rate limits, so a slow or failing AI changes only the wording, never the feed.
+
+### What breaks first at 100,000 fans
+
+- **Chat fan-out.** Every chat message goes to every fan watching chat. The limit is per fan (5 per 10 s), not per match, so if 1% of 100k fans chat once every 10 s, that is 100 messages a second, each sent to 100k sockets: 10 million sends a second. It breaks before the ball feed, which is about one message every few seconds. Fixes: sample or rate-limit the room as a whole, split fans into chat rooms, batch messages into one frame every few hundred ms.
+- **AI budget.** Gemini's free tier is 15 requests a minute per key. Moderation falls back to the word filter, commentary to templates and Ask to code answers or "can't answer now", so the app stays up, but AI quality drops for almost everyone. Fixes: a paid quota, one shared budget in Redis, caching Ask answers per ball (already done for identical questions).
+- **One Node process per server.** Each server sends every message to each of its sockets in one thread. At tens of thousands of sockets per server, a ball takes noticeable time to reach the last fan. Each message is already serialised once and the same bytes sent to everyone. Fix: more servers behind the load balancer; Redis pub/sub already spreads every message to all of them.
+- **Redis channel per kind.** Every server receives every match's messages. Fine for one demo match; with many matches, use one channel per match.
+- **Reconnect storms.** If a server with 20k fans restarts, they all reconnect with `since` and each reads its missed balls from Postgres (pool of 10 connections per server). Jitter spreads this out; a short-lived cache of the latest balls per match would make it one query.
 
 ## Web app
 

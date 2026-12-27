@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import dotenv from "dotenv";
 
 // The .env file lives at the repo root, two levels up from src/ or dist/.
@@ -60,6 +61,12 @@ export const config = {
     // Gemini's free tier allows 15 requests a minute per key, shared with chat moderation and Ask.
     aiPerMinute: intFromEnv("COMMENTARY_AI_PER_MINUTE", 6),
   },
+  // Express "trust proxy": behind a host's proxy, how to find the fan's IP (Ask's limit
+  // for signed-out fans). Empty: not behind a proxy. A number counts proxy hops.
+  trustProxy: process.env.TRUST_PROXY ?? "",
+  // The built web app (web/dist), served on the same origin in production.
+  webDist:
+    process.env.WEB_DIST ?? (isProduction ? fileURLToPath(new URL("../../web/dist/", import.meta.url)) : ""),
   push: {
     // Wicket alerts (Web Push). Off unless both keys are set: npx web-push generate-vapid-keys.
     publicKey: process.env.VAPID_PUBLIC_KEY ?? "",
